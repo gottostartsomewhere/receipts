@@ -4,6 +4,8 @@
   const { W, C, E, seg, lerp, el, cue, bg, cam, footage, callout, caption, textLines, sub, card, coldOpen, REC } = ENG;
   const M = REC.marks;
   const R = (name) => REC.rects.find((r) => r.name === name);
+  const RL = (name) => REC.rects.filter((r) => r.name === name).at(-1); // the last time it was measured
+  const tight = (r) => ({ ...r, h: r.h - 18 }); // a slip without its torn edge, so a label below clears the next sentence
 
   // ---------- voiceover timeline ----------
   const GAP = { intro: 0.5, "fees-list": 0.35, drip: 0.6, tabs: 0.55, ground: 0.5, labels: 0.6, member: 0.6, ask: 0.6, cards: 0.45, ledger: 0.7, split2: 0.5 };
@@ -56,8 +58,9 @@
     const a = TCO, b = B("intro");
     cam(0, "off", 0);
     cam(a, "side", 0.8);
-    const s = shot(a, a + 2.2, M.fees - 0.4, M.fees + 1.8);
-    callout(s.cut(R("fee-total").t) + 0.6, b, "fee-total", "FEES ON TOP", { pad: 6 });
+    const tf = R("tok-fees");
+    shot(a, a + 2.2, tf.t - 1.0, tf.t + 0.05); // slow motion: the tap and the slip printing, before the page scrolls
+    callout(a + 0.6, b, "tok-fees", "FEES ON TOP", { pad: 6 });
     caption(a + 0.15, b, ["RECEIPTS"], { size: 150, y: 320, kicker: "FOR CHROME" });
     cue(a, "whoosh", { dur: 0.5 });
   }
@@ -182,7 +185,7 @@
 
     const a2 = A("extract"), b2 = B("extract");
     shot(a2, b2, M.demo + 40, M.demo + 95);
-    callout(a2 + 0.2, b2, { x: 152, y: 400, w: 384, h: 300, t: M.demo + 60 }, "ORDERS, DATES, TOTALS, FEES", { pad: 6 });
+    callout(a2 + 0.8, b2, { x: 152, y: 400, w: 384, h: 300, t: M.demo + 60 }, "ORDERS, DATES, TOTALS, FEES", { pad: 6 }); // after the feed settles
     caption(a2 + 0.05, b2, ["EVERY ORDER,", "DATE, TOTAL", "AND FEE."], { kicker: "PULLED OFF THE PAGE" });
 
     // Grounding: each order checked against the page
@@ -206,7 +209,6 @@
     const a4 = A("labels"), b4 = B("labels");
     const s4 = shot(a4, b4 - 0.6, M["demo-items"], M["demo-home"] - 0.3);
     cam(a4 + 0.1, { focus: "feed-items", zoom: 1.8, at: [1400, 500] }, 0.7);
-    callout(a4 + 1.5, b4, { x: 380, y: 425, w: 160, h: 300, t: R("feed-items").t }, "ON DEVICE", { pad: 4 });
     caption(a4 + 0.05, b4, ["MESSY NAMES,", "MADE READABLE."], { kicker: "LABELLED BY NANO" });
     shot(b4 - 0.6, b4, M["demo-home"] - 0.3, M["demo-home"] + 0.3);
   }
@@ -224,23 +226,31 @@
     callout(z + 0.5, b, "sample-summary", "A FULL SAMPLE YEAR", { pad: 6 });
     caption(a + 0.05, b, ["275 ORDERS.", "₹10,203", "IN FEES."], { kicker: "A FULL SAMPLE YEAR" });
 
-    const a2 = A("receipt"), b2 = B("member");
-    const s2 = shot(a2, b2, M.fees - 0.2, M["fees-end"]);
-    // Zoom in where the page is still; pull back while it scrolls; zoom in again where it stops.
-    const ft = R("fee-total").t, mt = R("month-chart").t, bt = R("membership").t;
-    const z1 = s2.cut(ft);
-    cam(Math.max(a2, z1 - 0.4), { focus: "fee-total", zoom: 2.1, at: [1400, 470] }, 0.6);
-    callout(z1 + 0.2, s2.cut(ft + 1.2), "fee-total", "FEES ON TOP", { pad: 6 });
-    cam(s2.cut(ft + 1.25), "side", 0.5);
-    cam(s2.cut(mt - 0.35), { focus: "month-chart", zoom: 1.9, at: [1400, 470] }, 0.5);
-    callout(s2.cut(mt) + 0.2, s2.cut(mt + 1.15), "month-chart", "BY MONTH", { pad: 6 });
-    cam(s2.cut(mt + 1.2), "side", 0.5);
-    const MEM = { x: 152, y: 400, w: 384, h: 300, t: bt };
-    const z3 = s2.cut(bt);
-    cam(s2.cut(bt - 0.35), { focus: MEM, zoom: 1.7, at: [1400, 470] }, 0.5);
-    callout(z3 + 0.25, b2, MEM, "WOULD SWIGGY ONE PAY OFF?", { pad: 6 });
-    caption(a2 + 0.05, A("member"), ["BY APP.", "BY KIND.", "BY MONTH."], { kicker: "THE FEES RECEIPT" });
-    caption(A("member") + 0.05, b2, ["WOULD A", "MEMBERSHIP", "PAY OFF?"], { kicker: "THE BREAK-EVEN" });
+    // Tap the fees: the receipt prints under the sentence. Zoom on the number, then on the slip.
+    const a2 = A("receipt"), b2 = B("receipt");
+    const tf = R("tok-fees"), sf = RL("slip-fees");
+    const s2 = shot(a2, b2, tf.t - 1.4, M["tok-shop"]);
+    cam(Math.max(a2, s2.cut(tf.t - 1.2)), { focus: "tok-fees", zoom: 2.3, at: [1400, 420] }, 0.5);
+    callout(s2.cut(tf.t - 0.85), s2.cut(tf.t), "tok-fees", "TAP A NUMBER", { pad: 6 });
+    cam(s2.cut(tf.t), "side", 0.5); // the page scrolls from here
+    cam(s2.cut(sf.t) - 0.1, { focus: sf, zoom: 1.45, at: [1400, 500] }, 0.6);
+    callout(s2.cut(sf.t) + 0.5, b2, tight(sf), "EVERY FEE, BY KIND", { pad: 4, below: true });
+    caption(a2 + 0.05, b2, ["EVERY NUMBER", "IS A RECEIPT."], { kicker: "TAP TO PRINT" });
+
+    // Swiggy, October, the membership: each prints its own slip
+    const a3 = A("member"), b3 = B("member");
+    const ss = RL("slip-shop"), sm = RL("slip-month"), sb = RL("slip-member");
+    const third = (b3 - a3) / 3;
+    const s3a = shot(a3, a3 + third, M["tok-shop"], M["tok-month"]);
+    const s3b = shot(a3 + third, a3 + 2 * third, M["tok-month"], M["tok-member"]);
+    const s3c = shot(a3 + 2 * third, b3, M["tok-member"], M["tok-facts"]);
+    cam(a3, "side", 0.4);
+    callout(Math.max(a3 + 0.2, s3a.cut(ss.t)), a3 + third - 0.1, tight(ss), "SWIGGY'S FEES", { pad: 4, below: true });
+    callout(Math.max(a3 + third + 0.2, s3b.cut(sm.t)), a3 + 2 * third - 0.1, tight(sm), "BY MONTH", { pad: 4, below: true });
+    cam(s3c.cut(sb.t) - 0.1, { focus: sb, zoom: 1.6, at: [1400, 500] }, 0.5);
+    callout(s3c.cut(sb.t) + 0.5, b3, tight(sb), "WOULD SWIGGY ONE PAY OFF?", { pad: 4, below: true });
+    caption(a3 + 0.05, a3 + 2 * third, ["BY APP.", "BY MONTH."], { kicker: "TAP ANOTHER" });
+    caption(a3 + 2 * third + 0.05, b3, ["WOULD A", "MEMBERSHIP", "PAY OFF?"], { kicker: "THE BREAK-EVEN" });
   }
 
   // =========== 8. Ask ===========
@@ -303,9 +313,12 @@
     bg(a, C.moss, { wipe: true });
     cam(a, "side", 0.4);
     const s = shot(a, b, M.ledger - 0.3, M.end);
-    const z = s.cut(R("ledger-body").t);
-    cam(Math.max(a + 0.4, z - 0.2), { focus: "ledger-body", zoom: 1.55, at: [1400, 470] }, 0.7);
-    callout(z + 0.4, b, "ledger-body", "WHAT LEFT THIS DEVICE", { pad: 6 });
+    // the top of the ledger: the two sentences and the counts
+    const lb = R("ledger-body"), LED = { ...lb, h: Math.min(lb.h, 330) };
+    const z = s.cut(lb.t);
+    cam(Math.max(a + 0.4, z - 0.2), { focus: LED, zoom: 1.5, at: [1400, 470] }, 0.7);
+    callout(z + 0.4, Math.min(b, s.cut(lb.t + 1.35)), LED, "WHAT LEFT THIS DEVICE", { pad: 6 });
+    cam(Math.min(b - 0.6, s.cut(lb.t + 1.35)), "side", 0.5); // the page scrolls to the full request from here
     caption(a + 0.05, b, ["A RECEIPT FOR", "THAT TOO."], { kicker: "THE LEDGER" });
   }
 

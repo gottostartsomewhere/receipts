@@ -17,7 +17,7 @@ Regulators are acting, but nobody can see their own total. Receipts adds it up: 
 ## What it does
 
 - **Reads your shops.** Amazon.in, Amazon.com and Swiggy have dedicated readers. Flipkart, Myntra, Ajio, Tata CLiQ, Blinkit, JioMart, BookMyShow and Uber in India, and Walmart, Target, DoorDash, Uber Eats, Instacart, eBay and Etsy in the US are read by one generic reader: the order page opens in a background tab with your existing sign-in, the year is loaded, and Gemini Nano reads it on your laptop. Shops nobody has checked against a real account yet are marked beta.
-- **Reads any other shop.** Open any order-history page (Flipkart, Myntra, DoorDash, Walmart...) and click the Receipts icon. Gemini Nano pulls the orders off that page on your laptop, and every order it reports is checked against the page text, so it cannot invent a purchase.
+- **Reads any other shop.** Open any order-history page, like Flipkart, Myntra, DoorDash or Walmart, and click the Receipts icon. Gemini Nano pulls the orders off that page on your laptop, and every order it reports is checked against the page text, so it cannot invent a purchase.
 - **Understands what you bought.** Nano turns "Dindigul Chicken Dum Biryani" and "Lazeez Bhuna Murgh Biryani" into *biryani*, so the year adds up the way you think about it.
 - **Writes your Wrapped.** Gemini in the cloud gets the rounded facts and writes the persona, roast and card lines.
 - **Private cards.** Your regulars, priciest day, longest streak, late-night favourite and repeat buys are worked out and drawn on your laptop, with real names, and stamped "never left my laptop".
@@ -25,7 +25,7 @@ Regulators are acting, but nobody can see their own total. Receipts adds it up: 
 
 ## Why hybrid
 
-Your order history is one of the most personal datasets you have: what you eat at 2am, what you buy, where it goes. Nobody should paste that into a chatbot to get a fun summary. So Receipts splits the work by **what the data is**, not just by what the device can do:
+Your order history says what you eat at 2am and where you live. Nobody should paste that into a chatbot to get a fun summary. So Receipts decides where each job runs by **how private its data is**:
 
 | Job | Where it runs | Firebase AI Logic mode | Why |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Your order history is one of the most personal datasets you have: what you eat a
 | Answer your questions | Gemini Nano turns words into a query; code counts the answer | `ONLY_ON_DEVICE` | The question is personal and the answer must be exact, so the model never does the maths. |
 | Add it all up: totals, favourites, late-night orders, busiest month | Plain code, on device | none | Arithmetic, no model needed. |
 | Decide what may leave | On device | none | A fixed list of ~12 facts. Money is rounded. No item list, dates, merchants or addresses. You review it first. |
-| Write the Wrapped: persona, roast, card lines | Gemini in the cloud | `ONLY_IN_CLOUD` | Creative writing on a tiny anonymous summary is where a big model shines. |
+| Write the Wrapped: persona, roast, card lines | Gemini in the cloud | `ONLY_IN_CLOUD` | Funny writing needs a bigger model, and a short anonymous summary is safe to send. |
 | Draw the share cards | Canvas, on device | none | Images are made on your laptop. |
 
 Every request that leaves the device is logged, with its exact contents, in the **What left this device** panel.

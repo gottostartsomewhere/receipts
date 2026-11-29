@@ -11,5 +11,6 @@ describe("undash", () => {
 
   it("leaves hyphens alone", () => {
     expect(undash("late-night orders")).toBe("late-night orders");
+    expect(undash("Biryani · twice a week… every week!")).toBe("Biryani, twice a week, every week.");
   });
 });

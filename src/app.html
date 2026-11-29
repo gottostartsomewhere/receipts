@@ -7,136 +7,162 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <main class="desk">
-      <article class="paper" id="paper">
-        <header class="masthead">
-          <p class="brand" aria-label="Receipts">R E C E I P T S</p>
-          <p class="tagline">your year, itemised</p>
-          <hr class="rule" />
-          <dl class="meta">
-            <div><dt>STORE</dt><dd>this laptop</dd></div>
-            <div><dt>CASHIER</dt><dd>Gemini Nano</dd></div>
-            <div><dt>DATE</dt><dd id="today"></dd></div>
-          </dl>
-          <hr class="rule" />
-        </header>
+    <div class="app">
+      <main class="main">
+        <!-- ============ START + READING: a receipt ============ -->
+        <article class="paper" id="paper">
+          <header class="masthead">
+            <p class="brand" aria-label="Receipts">R E C E I P T S</p>
+            <p class="tagline">your year, itemised</p>
+            <hr class="rule" />
+            <dl class="meta">
+              <div><dt>STORE</dt><dd>this laptop</dd></div>
+              <div><dt>CASHIER</dt><dd>Gemini Nano</dd></div>
+              <div><dt>DATE</dt><dd id="today"></dd></div>
+            </dl>
+            <hr class="rule" />
+          </header>
 
-        <!-- ============ START ============ -->
-        <section id="screen-start" class="screen start">
-          <p class="pitch">Find every fee you paid on top.</p>
-          <p class="pitch-sub">Read on this laptop by Gemini Nano.</p>
+          <section id="screen-start" class="screen start">
+            <p class="pitch">Find every fee you paid on top.</p>
+            <p class="pitch-sub">Read on this laptop by Gemini Nano.</p>
 
-          <p class="small-note web-note" id="web-note" hidden>Web version: try the demo store or a sample year. Your own shops need the Chrome extension.</p>
+            <p class="small-note web-note" id="web-note" hidden>Web version: try the demo store or a sample year. Your own shops need the Chrome extension.</p>
 
-          <div class="extension-only block" id="shops-fieldset">
-            <p class="label">Your shops</p>
-            <div id="shops" class="tiles" role="group" aria-label="Your shops"></div>
-            <div id="shops-beta" class="tiles-more" hidden></div>
-            <p class="hint" id="pages-hint">Or click <img src="/icons/icon32.png" alt="the Receipts icon" /> on any shop's order page.</p>
-            <div id="pages-list" class="pages"></div>
-          </div>
-
-          <div class="block try">
-            <p class="label">No accounts? Try</p>
-            <div class="pills" role="radiogroup" aria-label="Try without accounts">
-              <label class="pill"><input type="radio" name="sample" value="demo" checked /><span>Demo store</span></label>
-              <label class="pill"><input type="radio" name="sample" value="chennai" /><span>Chennai ₹</span></label>
-              <label class="pill"><input type="radio" name="sample" value="seattle" /><span>Seattle $</span></label>
+            <div class="extension-only block" id="shops-fieldset">
+              <p class="label">Your shops</p>
+              <div id="shops" class="tiles" role="group" aria-label="Your shops"></div>
+              <div id="shops-beta" class="tiles-more" hidden></div>
+              <p class="hint" id="pages-hint">Or click <img src="/icons/icon32.png" alt="the Receipts icon" /> on any shop's order page.</p>
+              <div id="pages-list" class="pages"></div>
             </div>
-          </div>
 
-          <label class="line check small" id="cloud-optin" hidden>
-            <input type="checkbox" id="allow-cloud" />
-            <span>No Nano here. Let the cloud label item names (never prices, dates or addresses).</span>
-          </label>
-
-          <p class="error" id="start-note" hidden></p>
-          <p class="nano" id="nano-chip" data-state="checking"><span class="dot" aria-hidden="true"></span>Gemini Nano <b id="nano-state">checking</b></p>
-          <button class="print" id="start" type="button">READ THE DEMO STORE</button>
-          <button class="ghost" id="back-home" type="button" hidden>Back to your saved year</button>
-        </section>
-
-        <!-- ============ READING ============ -->
-        <section id="screen-reading" class="screen" hidden aria-live="polite">
-          <p class="section-title" id="reading-title">READING ORDERS</p>
-          <div class="tally">
-            <div><span class="big" id="count-orders">0</span><span>orders</span></div>
-            <div><span class="big" id="count-items">0</span><span>items understood</span></div>
-          </div>
-          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><span></span></div>
-          <div class="line timer"><span id="reading-hint">Nano reads about one order every few seconds on a laptop like this.</span><span class="dots"></span><span id="elapsed">0:00</span></div>
-          <ol class="feed" id="feed"></ol>
-          <p class="small-note">You can switch tabs; Receipts keeps reading.</p>
-          <button class="ghost" id="stop" type="button">Stop and use what's read so far</button>
-        </section>
-
-        <!-- ============ YOUR YEAR ============ -->
-        <section id="screen-home" class="screen" hidden>
-          <p class="section-title" id="home-title">YOUR YEAR</p>
-          <dl class="payload" id="home-summary"></dl>
-
-          <div class="tabs" role="tablist" aria-label="Your year">
-            <button role="tab" id="tab-wrapped" aria-controls="panel-wrapped" aria-selected="true" type="button">WRAPPED</button>
-            <button role="tab" id="tab-fees" aria-controls="panel-fees" aria-selected="false" type="button">FEES</button>
-            <button role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" type="button">ASK</button>
-          </div>
-
-          <!-- Wrapped: first the review of what would leave, then the cards -->
-          <div role="tabpanel" id="panel-wrapped" aria-labelledby="tab-wrapped">
-            <div id="review">
-              <p class="section-title">THE ONLY THINGS THAT WOULD LEAVE THIS LAPTOP</p>
-              <p class="note" id="review-note"></p>
-              <dl class="payload" id="payload"></dl>
-              <hr class="rule" />
-              <button class="print" id="send" type="button">SEND THESE TO GEMINI</button>
-              <button class="ghost" id="keep-local" type="button">Keep everything on this laptop</button>
-              <p class="error" id="send-error" hidden></p>
+            <div class="block try">
+              <p class="label">No accounts? Try</p>
+              <div class="pills" role="radiogroup" aria-label="Try without accounts">
+                <label class="pill"><input type="radio" name="sample" value="demo" checked /><i data-icon="store" data-size="15"></i><span>Demo store</span></label>
+                <label class="pill"><input type="radio" name="sample" value="chennai" /><i data-icon="map-pin" data-size="15"></i><span>Chennai ₹</span></label>
+                <label class="pill"><input type="radio" name="sample" value="seattle" /><i data-icon="map-pin" data-size="15"></i><span>Seattle $</span></label>
+              </div>
             </div>
-            <div id="wrapped" hidden>
-              <p class="section-title" id="persona"></p>
-              <div class="cards" id="cards"></div>
-              <p class="roast" id="roast"></p>
-              <p class="comparison" id="comparison"></p>
-              <div class="closing" id="closing"></div>
-              <button class="print" id="save-all" type="button">SAVE ALL CARDS</button>
+
+            <label class="line check small" id="cloud-optin" hidden>
+              <input type="checkbox" id="allow-cloud" />
+              <span>No Nano here. Let the cloud label item names (never prices, dates or addresses).</span>
+            </label>
+
+            <p class="error" id="start-note" hidden></p>
+            <p class="line nano" id="nano-chip" data-state="checking"><span>Gemini Nano</span><span class="dots"></span><b id="nano-state">checking</b></p>
+            <button class="print" id="start" type="button">READ THE DEMO STORE</button>
+            <button class="ghost" id="back-home" type="button" hidden>Back to your saved year</button>
+          </section>
+
+          <section id="screen-reading" class="screen" hidden aria-live="polite">
+            <p class="section-title" id="reading-title">READING ORDERS</p>
+            <div class="tally">
+              <div><span class="big" id="count-orders">0</span><span>orders</span></div>
+              <div><span class="big" id="count-items">0</span><span>items understood</span></div>
             </div>
-          </div>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><span></span></div>
+            <div class="line timer"><span id="reading-hint">Nano reads about one order every few seconds on a laptop like this.</span><span class="dots"></span><span id="elapsed">0:00</span></div>
+            <ol class="feed" id="feed"></ol>
+            <p class="small-note">You can switch tabs. Receipts keeps reading.</p>
+            <button class="ghost" id="stop" type="button">Stop and use what's read so far</button>
+          </section>
 
-          <div role="tabpanel" id="panel-fees" aria-labelledby="tab-fees" hidden>
-            <div id="fees-receipt"></div>
-          </div>
+          <footer class="paper-foot">
+            <p class="thanks">THANK YOU FOR NOT UPLOADING YOUR LIFE</p>
+            <div class="barcode" aria-hidden="true"></div>
+          </footer>
+        </article>
 
-          <div role="tabpanel" id="panel-ask" aria-labelledby="tab-ask" hidden>
-            <p class="small-note">Answered on this laptop. Gemini Nano reads the question; the number is counted from your orders, so it is exact.</p>
-            <form id="ask-form" class="ask-form">
-              <label for="ask-input" class="visually-hidden">Your question</label>
-              <input id="ask-input" type="text" autocomplete="off" maxlength="160" placeholder="How much did I pay in fees in March?" />
-              <button class="ask-go" type="submit">ASK</button>
-            </form>
-            <div class="chips" id="ask-chips"></div>
-            <ol class="answers" id="answers" aria-live="polite"></ol>
-          </div>
+        <!-- ============ YOUR YEAR: a printed statement ============ -->
+        <section id="screen-home" class="screen home" hidden>
+          <header class="topbar">
+            <p class="tb-brand"><img src="/icons/icon32.png" alt="" /><span>RECEIPTS</span></p>
+            <nav class="tabs" aria-label="Your year">
+              <button type="button" class="tab" id="tab-overview" data-view="overview">Year</button>
+              <button type="button" class="tab" id="tab-fees" data-view="fees">Fees <b class="tab-badge" id="nav-fees"></b></button>
+              <button type="button" class="tab" id="tab-ask" data-view="ask">Ask</button>
+              <button type="button" class="tab" id="tab-wrapped" data-view="wrapped">Wrapped</button>
+              <button type="button" class="tab" id="tab-privacy" data-view="privacy">Privacy</button>
+            </nav>
+            <div class="tb-menu">
+              <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="menu"><span id="source-label"></span><i data-icon="chevron-right" data-size="14"></i></button>
+              <div class="menu" id="menu" hidden>
+                <button type="button" id="read-again"><i data-icon="refresh-cw" data-size="15"></i><span>Read again</span></button>
+                <button type="button" id="change-shops"><i data-icon="store" data-size="15"></i><span>Change shops</span></button>
+                <button type="button" id="forget" class="danger"><i data-icon="trash" data-size="15"></i><span>Forget this year</span></button>
+                <p class="saved" id="saved-note"></p>
+              </div>
+            </div>
+          </header>
 
-          <hr class="rule" />
-          <div class="home-actions">
-            <button class="ghost" id="read-again" type="button">Read again</button>
-            <button class="ghost" id="change-shops" type="button">Change shops</button>
-            <button class="ghost" id="forget" type="button">Forget this year</button>
-          </div>
-          <p class="small-note" id="saved-note"></p>
+          <article class="sheet">
+            <p class="eyebrow" id="home-eyebrow"></p>
+            <h1 class="visually-hidden" id="home-title">Your year</h1>
+
+            <!-- Year: the statement -->
+            <div class="view" id="panel-overview">
+              <div class="statement" id="home-summary"></div>
+            </div>
+
+            <!-- Fees -->
+            <div class="view" id="panel-fees" hidden>
+              <div class="statement" id="fees-lead"></div>
+              <div id="fees-receipt" class="slip wide"></div>
+            </div>
+
+            <!-- Ask -->
+            <div class="view" id="panel-ask" hidden>
+              <div class="statement"><p class="st">Ask anything about your year.</p></div>
+              <form id="ask-form" class="ask-line">
+                <label for="ask-input" class="visually-hidden">Your question</label>
+                <input id="ask-input" type="text" autocomplete="off" maxlength="160" placeholder="How much did I pay in fees in March?" />
+                <button class="ask-go" type="submit" aria-label="Ask"><i data-icon="arrow-right" data-size="22"></i></button>
+              </form>
+              <p class="aside-note"><i data-icon="cpu" data-size="14"></i>Gemini Nano reads your question on this laptop. The answer is counted from your orders.</p>
+              <div class="chips" id="ask-chips"></div>
+              <ol class="answers" id="answers" aria-live="polite"></ol>
+            </div>
+
+            <!-- Wrapped: what would leave, then the cards -->
+            <div class="view" id="panel-wrapped" hidden>
+              <div id="review">
+                <div class="statement"><p class="st" id="review-lead"></p></div>
+                <p class="aside-note" id="review-note"></p>
+                <dl class="payload slip facts" id="payload"></dl>
+                <div class="review-actions">
+                  <button class="print" id="send" type="button">SEND THESE TO GEMINI</button>
+                  <button class="text-btn" id="keep-local" type="button">Keep everything on this laptop</button>
+                </div>
+                <p class="error" id="send-error" hidden></p>
+              </div>
+              <div id="wrapped" hidden>
+                <p class="eyebrow" id="persona"></p>
+                <div class="cards" id="cards"></div>
+                <p class="roast" id="roast"></p>
+                <p class="comparison" id="comparison"></p>
+                <div class="closing" id="closing"></div>
+                <button class="print" id="save-all" type="button">SAVE ALL CARDS</button>
+              </div>
+            </div>
+
+            <!-- Privacy -->
+            <div class="view" id="panel-privacy" hidden>
+              <div id="ledger" class="ledger">
+                <div id="ledger-body"></div>
+              </div>
+            </div>
+
+            <footer class="sheet-foot">
+              <p class="thanks">THANK YOU FOR NOT UPLOADING YOUR LIFE</p>
+              <div class="barcode" aria-hidden="true"></div>
+            </footer>
+          </article>
         </section>
-
-        <footer class="ledger">
-          <hr class="rule" />
-          <details id="ledger">
-            <summary>WHAT LEFT THIS DEVICE</summary>
-            <div id="ledger-body"></div>
-          </details>
-          <p class="thanks">THANK YOU FOR NOT UPLOADING YOUR LIFE</p>
-          <div class="barcode" aria-hidden="true"></div>
-        </footer>
-      </article>
-    </main>
+      </main>
+    </div>
     <script type="module" src="./app.ts"></script>
   </body>
 </html>

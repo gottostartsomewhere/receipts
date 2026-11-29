@@ -25,7 +25,14 @@ function isRetryable(err: unknown): boolean {
 
 /** Models like long dashes; the cards read better with a comma. Applied to every string. */
 export function undash<T>(value: T): T {
-  if (typeof value === "string") return value.replace(/\s*[—–]\s*/g, ", ").replace(/,\s*,/g, ",") as T;
+  if (typeof value === "string")
+    return value
+      .replace(/\s*[—–]\s*/g, ", ")
+      .replace(/\s*[·•]\s*/g, ", ")
+      .replace(/\s*(…|\.{3})\s*(?=\S)/g, ", ")
+      .replace(/\s*(…|\.{3})\s*$/g, ".")
+      .replace(/!+/g, ".")
+      .replace(/,\s*,/g, ",") as T;
   if (Array.isArray(value)) return value.map(undash) as T;
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, undash(v)])) as T;
   return value;
@@ -60,12 +67,12 @@ export function localWrapped(p: CloudPayload): Wrapped {
     persona: `The ${p.favourite_item} regular`,
     cards: [
       { kicker: "THIS YEAR", headline: m(p.total_spend_rounded), line: `Across ${p.orders} orders.` },
-      { kicker: "FAVOURITE", headline: `${p.favourite_item} ×${p.favourite_item_count}`, line: "You know what you like." },
+      { kicker: "FAVOURITE", headline: `${p.favourite_item} ×${p.favourite_item_count}`, line: "Ordered more than anything else." },
       { kicker: "TOP CATEGORY", headline: `${p.top_category_percent}%`, line: `of it went on ${p.top_category}.` },
-      { kicker: "BUSIEST MONTH", headline: p.busiest_month, line: "Something happened that month." },
+      { kicker: "BUSIEST MONTH", headline: p.busiest_month, line: "More orders than any other month." },
       { kicker: "BIGGEST ORDER", headline: m(p.biggest_order_rounded), line: `The ${p.biggest_order_item}.` },
     ],
-    roast: "Written on your laptop, so it is polite.",
+    roast: "Made on this laptop. Nothing went to the cloud.",
     comparison: "",
     source: "local",
   };

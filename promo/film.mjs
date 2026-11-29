@@ -214,8 +214,7 @@ await page.waitForSelector("#screen-home:not([hidden])", { timeout: 600000 });
 mark("demo-home");
 await sleep(600);
 await rect("summary", "#home-summary");
-await sleep(1500);
-await scroll(await top(".tabs", 60), 700);
+await sleep(1800);
 await glideTo(page.locator("#tab-fees"), 450);
 await click();
 await sleep(500);
@@ -225,10 +224,12 @@ await sleep(2200);
 mark("demo-end");
 
 // 4. A full sample year, labelled by Nano
-await scroll(0, 900);
-await page.evaluate(() => document.getElementById("change-shops").scrollIntoView({ block: "center" }));
-await sleep(300);
-await glideTo(page.locator("#change-shops"), 450);
+await scroll(0, 700);
+await glideTo(page.locator("#menu-btn"), 450);
+await click();
+await sleep(500);
+await rect("menu", "#menu");
+await glideTo(page.locator("#change-shops"), 380);
 await click();
 await sleep(600);
 await page.evaluate(() => {
@@ -254,17 +255,69 @@ await sleep(500);
 await rect("sample-summary", "#home-summary");
 await sleep(1800);
 
-// 5. Fees
-await scroll(await top(".tabs", 60), 700);
+// 5. The statement: tap a number, its receipt prints under the sentence
+const tok = (n) => page.locator("#home-summary button.tok").nth(n);
+// Each sentence prints its slips into the slot right after it; earlier slips stay open.
+const slipEl = (n) => `document.querySelectorAll("#home-summary button.tok")[${n}].closest("p").nextElementSibling.querySelector(".slip")`;
+const slipTop = (n, off) => page.evaluate(([js, off]) => eval(js).getBoundingClientRect().top + scrollY - off, [slipEl(n), off]);
+const tokTop = (n, off) => page.evaluate(([n, off]) => document.querySelectorAll("#home-summary button.tok")[n].getBoundingClientRect().top + scrollY - off, [n, off]);
+async function slipRect(name, n) {
+  const r = await page.evaluate((js) => window.__rect(eval(js)), slipEl(n));
+  if (r) rects.push({ t: now(), name, ...r });
+}
+async function tap(n, name, settle = 900) {
+  await glideTo(tok(n), 480);
+  await click();
+  await sleep(settle);
+  const r = await page.evaluate((n) => window.__rect(document.querySelectorAll("#home-summary button.tok")[n]), n);
+  if (r) rects.push({ t: now(), name: `tok-${name}`, ...r });
+  await slipRect(`slip-${name}`, n);
+}
+mark("statement");
+await tap(2, "fees");
+await scroll(await slipTop(2, 250), 1300);
+await sleep(300);
+await slipRect("slip-fees", 2);
+await sleep(1900);
+mark("tok-shop");
+await scroll(await tokTop(3, 170), 1000);
+await tap(3, "shop");
+await scroll(await slipTop(3, 260), 900);
+await sleep(300);
+await slipRect("slip-shop", 3);
+await sleep(1500);
+mark("tok-month");
+await tap(4, "month");
+await sleep(300);
+await slipRect("slip-month", 4);
+await sleep(1900);
+mark("tok-member");
+await scroll(await tokTop(5, 200), 1100);
+await tap(5, "member");
+await scroll(await slipTop(5, 300), 700);
+await sleep(300);
+await slipRect("slip-member", 5);
+await sleep(1900);
+mark("tok-facts");
+await scroll(await tokTop(6, 160), 900);
+await tap(6, "facts");
+await scroll(await slipTop(6, 180), 1100);
+await sleep(300);
+await slipRect("slip-facts", 6);
+await sleep(1800);
+mark("statement-end");
+
+// 6. Fees
+await scroll(0, 800);
 await glideTo(page.locator("#tab-fees"), 450);
 mark("fees");
 await click();
-await sleep(500);
-await rect("fee-total", ".fee-total");
-await sleep(1300);
-await scroll(await top(".month-chart", 50), 2600);
+await sleep(600);
+await rect("fee-total", "#fees-lead");
+await sleep(1500);
+await scroll(await top("#fees-receipt .month-chart", 50), 2600);
 await sleep(400);
-await rect("month-chart", ".month-chart");
+await rect("month-chart", "#fees-receipt .month-chart");
 await sleep(1200);
 const feesBottom = await page.evaluate(() => document.getElementById("fees-receipt").getBoundingClientRect().bottom + scrollY - innerHeight + 30);
 await scroll(feesBottom, 1600);
@@ -273,12 +326,12 @@ await rect("membership", "#fees-receipt");
 await sleep(1600);
 mark("fees-end");
 
-// 6. Ask, with Nano reading the question
-await scroll(await top(".tabs", 40), 900);
+// 7. Ask, with Nano reading the question
+await scroll(0, 900);
 await glideTo(page.locator("#tab-ask"), 420);
 mark("ask");
 await click();
-await sleep(400);
+await sleep(500);
 await rect("ask-input", "#ask-form");
 await glideTo(page.locator("#ask-input"), 380, 0.3);
 await click();
@@ -307,16 +360,14 @@ await rect("answer-3", "#answers li:first-child");
 await sleep(1500);
 mark("ask-end");
 
-// 7. Approve what leaves, then the Wrapped
-await scroll(await top(".tabs", 40), 700);
+// 8. Approve what leaves, then the Wrapped
+await scroll(0, 700);
 await glideTo(page.locator("#tab-wrapped"), 450);
 mark("approve");
 await click();
-await sleep(400);
-await scroll(await top("#review", 20), 900);
-await sleep(300);
+await sleep(500);
 await rect("review", "#review");
-await sleep(1200);
+await sleep(1600);
 await scroll(await top("#send", 520), 2000);
 await sleep(300);
 await rect("payload", "#payload");
@@ -346,13 +397,15 @@ await scroll(await top("#roast", 120), 1000);
 await sleep(1600);
 mark("wrapped-end");
 
-// 8. What left this device
-await scroll(await top("#ledger", 240), 1200);
-await glideTo(page.locator("#ledger summary"), 450, 0.3);
+// 9. What left this device
+await scroll(0, 800);
+await glideTo(page.locator("#tab-privacy"), 450);
 mark("ledger");
 await click();
-await sleep(500);
-await scroll(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 900);
+await sleep(700);
+await rect("ledger-body", "#ledger-body");
+await sleep(1400);
+await scroll(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 1200);
 await sleep(300);
 await rect("ledger-body", "#ledger-body");
 await sleep(2500);

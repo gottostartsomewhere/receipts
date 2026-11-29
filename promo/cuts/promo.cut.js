@@ -33,14 +33,16 @@
     totalValue: 10203,
   });
 
-  // 1. Found in the app (bars 4-5)
+  // 1. Found in the app (bars 4-5): tap the year's fees and the receipt prints, in slow motion
+  const RL = (name) => REC.rects.filter((r) => r.name === name).at(-1);
+  const tf = R("tok-fees");
   bg(b(12), C.tomato);
-  cam(b(12) - 0.01, { focus: "fee-total", zoom: 2.5, at: [W / 2, 470], zone: [0, W] }, 0);
-  shot(b(12), b(16), M.fees + 0.6, M.fees + 1.2, { sounds: false });
-  callout(b(12) + 0.15, b(16) - 0.1, "fee-total", "FOUND IN MY ORDERS", { pad: 6, below: true });
+  cam(b(12) - 0.01, { focus: "tok-fees", zoom: 2.4, at: [W / 2, 420], zone: [0, W] }, 0);
+  shot(b(12), b(16), tf.t - 1.0, tf.t + 0.05, { sounds: false });
+  callout(b(12) + 0.15, b(16) - 0.1, "tok-fees", "FOUND IN MY ORDERS", { pad: 6, below: true });
   cue(b(12) + 0.1, "ching");
   cam(b(16), "side", 0.5);
-  shot(b(16), b(20), M.fees + 1.2, M["fees-end"] - 1.5);
+  shot(b(16), b(20), tf.t + 0.05, M["tok-shop"]);
   caption(b(16) + 0.5, b(20), ["EVERY FEE,", "FOUND."], { kicker: "RECEIPTS FOR CHROME", size: 110 });
 
   // 2. Tick your shops (bars 6-7)
@@ -60,7 +62,6 @@
   cam(b(30), { focus: { x: 152, y: 250, w: 384, h: 460, t: R("tally").t }, zoom: 1.55, at: [1420, 500] }, 0.6);
   shot(b(38), b(44), M["demo-items"], M["demo-home"] - 0.3);
   cam(b(38), { focus: "feed-items", zoom: 1.9, at: [1400, 520] }, 0.6);
-  callout(b(39) + 0.4, b(44) - 0.1, { x: 380, y: 425, w: 160, h: 300, t: R("feed-items").t }, "ON DEVICE", { pad: 4 });
   caption(b(28), b(36), ["GEMINI NANO", "READS THEM."], { kicker: "ON YOUR LAPTOP", size: 100, sub: ["THE MODEL BUILT INTO CHROME.", "NOTHING UPLOADED."] });
   caption(b(36), b(44), ["EVERY ITEM,", "UNDERSTOOD."], { kicker: "ON DEVICE", size: 100, sub: ["EVERY ORDER CHECKED", "AGAINST THE PAGE."] });
 
@@ -71,7 +72,9 @@
   cam(b(44) + 0.4, { focus: "sample-summary", zoom: 2.0, at: [1400, 470] }, 0.5);
   callout(b(44) + 0.9, b(48), "sample-summary", "A FULL YEAR", { pad: 6 });
   cam(b(48), "side", 0.5);
-  shot(b(48), b(52), M.fees + 1.0, M["fees-end"] - 0.5);
+  const sm = RL("slip-month");
+  const s4 = shot(b(48), b(52), M["tok-month"], M["tok-member"] - 0.3);
+  callout(Math.max(b(48) + 0.2, s4.cut(sm.t)), b(52) - 0.1, { ...sm, h: sm.h - 18 }, "FEES BY MONTH", { pad: 4, below: true });
   caption(b(44), b(52), ["275 ORDERS.", "₹10,203", "ON TOP."], { kicker: "A YEAR, ITEMISED", size: 100 });
 
   // 5. Ask (bars 14-16)

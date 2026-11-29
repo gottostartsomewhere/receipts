@@ -16,13 +16,20 @@ import { NotSignedIn } from "./lib/stores/tab";
 import { countFacts, formatMoney, normalizeName, summarize, toCloudPayload, type CloudPayload } from "./lib/summary";
 import { CATEGORY_NAMES, type Currency, type ItemLabel, type Order } from "./lib/types";
 import { localWrapped, writeWrapped, type Wrapped } from "./lib/wrapped";
+import { hydrateIcons, icon } from "./lib/icons";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+hydrateIcons();
 
 const screens = ["screen-start", "screen-reading", "screen-home"] as const;
 type Screen = (typeof screens)[number];
+/** Start and reading print on the receipt; your year is a printed statement. */
 function show(id: Screen) {
   for (const s of screens) $(s).hidden = s !== id;
+  const home = id === "screen-home";
+  $("paper").hidden = home;
+  setMenu(false);
+  document.body.classList.toggle("is-home", home);
   $(id).querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
 }
@@ -131,8 +138,10 @@ function shopTile(shop: ShopOption, ticked: Set<string>): HTMLElement {
 
 async function renderShops() {
   const ticked = new Set(await loadTickedShops());
-  // Up front: the checked shops of your own region. Everything else sits behind "More shops".
-  const main = SHOPS.filter((s) => !s.beta && s.region === HOME_REGION);
+  // Up front: your own region's shops, checked ones first. A US visitor has no checked shops yet,
+  // so they get the US shops (marked beta) rather than a row of Indian ones. The rest sit behind "More shops".
+  const checked = SHOPS.filter((s) => !s.beta && s.region === HOME_REGION);
+  const main = checked.length ? checked : SHOPS.filter((s) => s.region === HOME_REGION).slice(0, 5);
   const rest = SHOPS.filter((s) => !main.includes(s));
   const box = $("shops");
   box.replaceChildren(...main.map((s) => shopTile(s, ticked)));
@@ -168,6 +177,13 @@ async function renderShops() {
   refreshStartLabel();
 }
 void renderShops();
+
+// US visitors see the Seattle sample before the Chennai one.
+if (HOME_REGION === "US") {
+  const seattle = document.querySelector('input[name="sample"][value="seattle"]')?.closest("label");
+  const chennai = document.querySelector('input[name="sample"][value="chennai"]')?.closest("label");
+  if (seattle && chennai) chennai.before(seattle);
+}
 
 let pages: PageGrab[] = [];
 async function renderPages() {
@@ -594,13 +610,236 @@ function line(dl: HTMLElement, label: string, value: string, strong = false) {
   dl.append(row);
 }
 
-function selectTab(name: "wrapped" | "fees" | "ask") {
-  for (const t of ["wrapped", "fees", "ask"] as const) {
-    $(`tab-${t}`).setAttribute("aria-selected", String(t === name));
+const VIEWS = ["overview", "fees", "ask", "wrapped", "privacy"] as const;
+type View = (typeof VIEWS)[number];
+const VIEW_TITLES: Record<View, string> = { overview: "Your year", fees: "Fees on top", ask: "Ask your receipts", wrapped: "Your Wrapped", privacy: "What left this device" };
+function selectTab(name: View) {
+  for (const t of VIEWS) {
+    const nav = $(`tab-${t}`);
+    if (t === name) nav.setAttribute("aria-current", "page");
+    else nav.removeAttribute("aria-current");
     $(`panel-${t}`).hidden = t !== name;
   }
+  $("home-title").textContent = VIEW_TITLES[name];
+  setMenu(false);
+  window.scrollTo({ top: 0 });
 }
-for (const t of ["wrapped", "fees", "ask"] as const) $(`tab-${t}`).addEventListener("click", () => selectTab(t));
+for (const t of VIEWS) $(`tab-${t}`).addEventListener("click", () => selectTab(t));
+
+// The source menu: read again, change shops, forget.
+function setMenu(open: boolean) {
+  $("menu").hidden = !open;
+  $("menu-btn").setAttribute("aria-expanded", String(open));
+}
+$("menu-btn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setMenu($("menu").hidden === true);
+});
+document.addEventListener("click", (e) => {
+  if (!$("menu").hidden && !$("menu").contains(e.target as Node)) setMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("menu").hidden) {
+    setMenu(false);
+    $("menu-btn").focus();
+  }
+});
+
+/** A small element with a class and optional text. */
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// ---------- the statement: sentences whose numbers print their breakdown when tapped ----------
+type Token = { text: string; slip?: () => HTMLElement; accent?: boolean; shop?: string };
+
+function sentence(container: HTMLElement, parts: (string | Token)[], cls = "st") {
+  const p = h("p", cls);
+  const slot = h("div", "slip-slot");
+  for (const part of parts) {
+    if (typeof part === "string") {
+      p.append(part);
+      continue;
+    }
+    const tok = h(part.slip ? "button" : "span", `tok${part.accent ? " accent" : ""}${part.slip ? "" : " static"}`);
+    if (part.shop) {
+      const src = iconForShop(part.shop);
+      if (src) {
+        const img = h("img", "tok-ico");
+        img.src = src;
+        img.alt = "";
+        tok.append(img);
+      }
+    }
+    tok.append(part.text);
+    if (tok instanceof HTMLButtonElement && part.slip) {
+      tok.type = "button";
+      tok.setAttribute("aria-expanded", "false");
+      tok.addEventListener("click", () => {
+        const open = tok.getAttribute("aria-expanded") === "true";
+        p.querySelectorAll(".tok[aria-expanded='true']").forEach((t) => t.setAttribute("aria-expanded", "false"));
+        slot.replaceChildren();
+        if (open) return;
+        const s = part.slip!();
+        s.classList.add("slip", "printing");
+        slot.append(s);
+        tok.setAttribute("aria-expanded", "true");
+      });
+    }
+    p.append(tok);
+  }
+  container.append(p, slot);
+}
+
+/** Receipt lines for a slip: label, value, and the shop's icon when there is one. */
+function slipLines(rows: { label: string; value: string; shop?: string }[], total?: { label: string; value: string }): HTMLElement {
+  const box = h("div", "");
+  const dl = h("dl", "payload");
+  for (const r of rows) {
+    line(dl, r.label, r.value);
+    if (r.shop) withShopIcon(dl, r.shop, true);
+  }
+  if (total) line(dl, total.label, total.value, true);
+  box.append(dl);
+  return box;
+}
+
+/** Item labels come back lower case ("airpods pro"); a sentence wants "Airpods Pro". */
+const titleCase = (s: string) => (s === s.toLowerCase() ? s.replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : s);
+
+const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function monthSlip(values: number[], money: (n: number) => string, peak: number): HTMLElement {
+  const box = h("div", "");
+  const chart = h("div", "month-chart");
+  const top = Math.max(...values, 1);
+  values.forEach((v, i) => {
+    const row = h("div", `month-row${i === peak ? " peak" : ""}`);
+    const track = h("span", "track");
+    const bar = h("span", "bar");
+    bar.style.width = `${(v / top) * 100}%`;
+    track.append(bar);
+    row.append(h("span", "", MONTHS_FULL[i].slice(0, 3)), track, h("span", "v", money(v)));
+    chart.append(row);
+  });
+  box.append(chart);
+  return box;
+}
+
+function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType<typeof feeReport>) {
+  const m = (n: number) => formatMoney(n, summary.currency);
+  const box = $("home-summary");
+  box.replaceChildren();
+
+  // 1. What you spent, and on what
+  sentence(box, [
+    "You spent ",
+    {
+      text: m(summary.totalSpend),
+      slip: () => slipLines(summary.byCategory.slice(0, 6).map((c) => ({ label: `${CATEGORY_NAMES[c.category]}, ${c.orders} orders`, value: m(c.spend) }))),
+    },
+    " on ",
+    {
+      text: `${summary.orderCount.toLocaleString()} orders`,
+      slip: () => slipLines(summary.topLabels.slice(0, 8).map((t) => ({ label: t.label, value: `×${t.count}` }))),
+    },
+    ` in ${YEAR}.`,
+  ]);
+  box.append(h("p", "aside-note", "Tap an underlined number to print what's behind it."));
+
+  // 2. The fees on top
+  if (fees.total > 0) {
+    sentence(box, [
+      "On top of that, you paid ",
+      {
+        text: m(fees.total),
+        accent: true,
+        slip: () =>
+          slipLines(
+            fees.lines.map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount), shop: l.shop })),
+            { label: "Total fees", value: m(fees.total) },
+          ),
+      },
+      ` in fees, ${(fees.share * 100).toFixed(1)}% of everything.`,
+    ]);
+
+    // 3. Where they went, and when
+    const topShop = fees.byShop[0];
+    const monthsSoFar = new Date().getFullYear() === YEAR ? new Date().getMonth() + 1 : 12;
+    const months = fees.byMonth.slice(0, monthsSoFar);
+    const peak = months.indexOf(Math.max(...months));
+    sentence(box, [
+      "Most of it went to ",
+      {
+        text: topShop.shop,
+        shop: topShop.shop,
+        slip: () =>
+          slipLines(
+            fees.lines.filter((l) => l.shop === topShop.shop).map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount) })),
+            { label: `${topShop.shop} fees`, value: m(topShop.amount) },
+          ),
+      },
+      ", and fees peaked in ",
+      { text: MONTHS_FULL[peak], slip: () => monthSlip(months, m, peak) },
+      ".",
+    ]);
+  } else {
+    sentence(box, ["Your shops' order lists showed no fees on top. Food and grocery apps do."]);
+  }
+
+  // 4. The biggest buy
+  sentence(box, ["Your biggest buy was ", { text: titleCase(summary.biggestOrder.label) }, ` at ${m(summary.biggestOrder.total)}.`]);
+
+  // 5. Would a membership have paid off?
+  if (fees.total > 0) {
+    const monthsSoFar = new Date().getFullYear() === YEAR ? new Date().getMonth() + 1 : 12;
+    const offer = breakEvens(fees, monthsSoFar)[0];
+    if (offer)
+      sentence(box, [
+        "A ",
+        {
+          text: offer.name,
+          shop: offer.shop,
+          slip: () => {
+            const s = slipLines([
+              { label: `Fees it waives, so far`, value: m(offer.paid) },
+              { label: "Orders they were on", value: String(offer.times) },
+            ], { label: "Worth it under, per year", value: m(offer.perYear) });
+            s.append(h("p", "slip-note", "Prices change, so check the app."));
+            return s;
+          },
+        },
+        ` ${/membership|pass|plus/i.test(offer.name) ? "" : "membership "}would have paid for itself at anything under ${m(offer.perYear)} a year.`,
+      ]);
+  }
+
+  // 6. What would ever leave
+  if (state.payload) {
+    const n = countFacts(state.payload);
+    sentence(box, [
+      "Only ",
+      {
+        text: `${n} rounded facts`,
+        slip: () => {
+          const s = h("div", "");
+          const dl = h("dl", "payload");
+          for (const [key, value] of Object.entries(state.payload!) as [keyof CloudPayload, unknown][]) {
+            if (value !== undefined) line(dl, FIELD_NAMES[key] ?? key, displayValue(key, value, state.payload!));
+          }
+          const go = h("button", "print small", state.wrapped ? "SEE YOUR WRAPPED" : "REVIEW AND MAKE MY WRAPPED");
+          go.type = "button";
+          go.addEventListener("click", () => selectTab("wrapped"));
+          s.append(dl, go);
+          return s;
+        },
+      },
+      state.sentToCloud ? " left this laptop, to write your Wrapped." : " can leave this laptop, and only when you press send.",
+    ]);
+  }
+}
 
 async function showHome() {
   const summary = summarize(state.orders, state.labels, YEAR);
@@ -608,14 +847,9 @@ async function showHome() {
   state.payload = payload;
   const fees = feeReport(state.orders, YEAR);
 
-  // Summary block
-  const head = $("home-summary");
-  head.replaceChildren();
-  line(head, "Year", String(YEAR));
-  line(head, "Orders", summary.orderCount.toLocaleString());
-  line(head, "Spent", formatMoney(summary.totalSpend, summary.currency), true);
-  line(head, "Fees on top", fees.total > 0 ? formatMoney(fees.total, summary.currency) : "none shown", fees.total > 0);
-  line(head, "Read from", state.source?.label ?? "");
+  $("home-eyebrow").textContent = `${YEAR}, read from ${state.source?.label ?? "your shops"}`;
+  $("source-label").textContent = state.source?.label ?? "";
+  $("nav-fees").textContent = fees.total > 0 ? formatMoney(fees.total, summary.currency) : "";
 
   // Wrapped tab: review first, cards once made
   renderReview(summary.orderCount, summary.itemCount, payload);
@@ -627,25 +861,27 @@ async function showHome() {
 
   renderFees(fees, summary.currency);
   setUpAsk(summary.topLabels[0]?.label, summary.busiestMonth.month, summary.lateNightShare !== undefined, fees.total > 0);
+  renderStatement(summary, fees);
 
   const when = state.savedAt ? new Date(state.savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-  $("saved-note").textContent = `Saved in this browser only${when ? `, ${when}` : ""}. Nothing is uploaded; "Forget this year" deletes it.`;
+  $("saved-note").textContent = `Saved in this browser only${when ? `, ${when}` : ""}.`;
   $("read-again").hidden = !state.source || (state.source.kind === "shops" && !IN_EXTENSION);
   $("back-home").hidden = false;
-  selectTab("wrapped");
+  selectTab("overview");
   show("screen-home");
 }
 
 function renderReview(orderCount: number, itemCount: number, payload: CloudPayload) {
+  // every fact, exactly as it would be sent
   const dl = $("payload");
   dl.replaceChildren();
   for (const [key, value] of Object.entries(payload) as [keyof CloudPayload, unknown][]) {
-    if (value === undefined) continue;
-    line(dl, FIELD_NAMES[key] ?? key, displayValue(key, value, payload));
+    if (value !== undefined) line(dl, FIELD_NAMES[key] ?? key, displayValue(key, value, payload));
   }
+  $("review-lead").textContent = `Gemini in the cloud gets only these ${countFacts(payload)} facts to write your Wrapped.`;
   $("review-note").textContent =
-    `${orderCount} orders and ${itemCount} items were read on this laptop. ` +
-    `These ${countFacts(payload)} facts are all Gemini in the cloud would see to write your Wrapped: no item list, no dates, no addresses, no exact amounts.`;
+    `${orderCount.toLocaleString()} orders and ${itemCount.toLocaleString()} items were read on this laptop. ` +
+    "Item names, dates, addresses and exact amounts stay here.";
   const send = $<HTMLButtonElement>("send");
   send.textContent = firebaseConfigured ? `SEND THESE ${countFacts(payload)} FACTS TO GEMINI` : "CLOUD NOT SET UP YET";
   send.disabled = !firebaseConfigured;
@@ -662,22 +898,19 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency) {
     el.textContent = text;
     box.append(el);
   };
+  const lead = $("fees-lead");
+  lead.replaceChildren();
   if (report.total <= 0) {
-    p("NO FEES FOUND", "section-title");
+    sentence(lead, ["No fees on top were printed on these orders."]);
     p("Amazon and Flipkart order lists don't show fees. Swiggy, BookMyShow and food or grocery apps do, so read one of those to see what you paid on top.", "note");
     return;
   }
-  const big = document.createElement("div");
-  big.className = "fee-total";
-  const kicker = document.createElement("span");
-  kicker.textContent = "FEES ON TOP OF WHAT YOU BOUGHT";
-  const amount = document.createElement("span");
-  amount.className = "big";
-  amount.textContent = m(report.total);
-  const sub = document.createElement("span");
-  sub.textContent = `${(report.share * 100).toFixed(1)}% of what you spent, on ${report.ordersWithFees} order${report.ordersWithFees === 1 ? "" : "s"}`;
-  big.append(kicker, amount, sub);
-  box.append(big);
+  const n = report.ordersWithFees;
+  sentence(lead, [
+    "You paid ",
+    { text: m(report.total), accent: true },
+    ` on top of what you bought, across ${n.toLocaleString()} order${n === 1 ? "" : "s"}. That is ${(report.share * 100).toFixed(1)}% of everything you spent.`,
+  ]);
 
   p("BY APP", "fees-head");
   const byApp = document.createElement("dl");
@@ -783,7 +1016,7 @@ async function ask(question: string) {
   qEl.textContent = q;
   const aEl = document.createElement("div");
   aEl.className = "a";
-  aEl.textContent = nano === "available" ? "Gemini Nano is reading the question..." : "Reading the question...";
+  aEl.textContent = nano === "available" ? "Gemini Nano is reading the question" : "Reading the question";
   const dEl = document.createElement("div");
   dEl.className = "d";
   li.append(qEl, aEl, dEl);
@@ -808,7 +1041,7 @@ async function ask(question: string) {
 
   aEl.replaceChildren();
   const l = document.createElement("span");
-  l.textContent = answer.label;
+  l.textContent = titleCase(answer.label);
   const dots = document.createElement("span");
   dots.className = "dots";
   const v = document.createElement("span");
@@ -834,7 +1067,7 @@ $("send").addEventListener("click", async () => {
   if (!state.payload) return;
   const btn = $<HTMLButtonElement>("send");
   btn.disabled = true;
-  btn.textContent = "GEMINI IS WRITING...";
+  btn.textContent = "GEMINI IS WRITING YOUR WRAPPED";
   $("send-error").hidden = true;
   try {
     state.wrapped = await writeWrapped(state.payload);
@@ -930,17 +1163,21 @@ $("change-shops").addEventListener("click", () => show("screen-start"));
 let forgetArmed = false;
 $("forget").addEventListener("click", async () => {
   const btn = $("forget");
+  const label = btn.querySelector("span") ?? btn;
   if (!forgetArmed) {
     forgetArmed = true;
-    btn.textContent = "Tap again to delete it from this browser";
+    btn.classList.add("armed");
+    label.textContent = "Tap again to delete";
     setTimeout(() => {
       forgetArmed = false;
-      btn.textContent = "Forget this year";
+      btn.classList.remove("armed");
+      label.textContent = "Forget this year";
     }, 4000);
     return;
   }
   forgetArmed = false;
-  btn.textContent = "Forget this year";
+  btn.classList.remove("armed");
+  label.textContent = "Forget this year";
   await forgetYear();
   state.orders = [];
   state.labels = new Map();
@@ -955,26 +1192,29 @@ $("forget").addEventListener("click", async () => {
 function renderLedger(l: DeviceLedger) {
   const body = $("ledger-body");
   body.replaceChildren();
-  const row = (k: string, v: string) => {
-    const d = document.createElement("div");
-    d.className = "row";
-    const a = document.createElement("span");
-    a.textContent = k;
-    const b = document.createElement("span");
-    b.textContent = v;
-    d.append(a, b);
-    body.append(d);
-  };
-  row("Orders read on this laptop", l.ordersReadLocally.toLocaleString());
-  row("Items read on this laptop", l.itemsReadLocally.toLocaleString());
-  row("Gemini Nano calls (on device)", l.onDeviceCalls.toLocaleString());
-  row("Requests to the cloud", String(l.cloudCalls.length));
+  const box = h("div", "statement");
+  const calls = l.cloudCalls.length;
+  sentence(box, [
+    { text: `${l.ordersReadLocally.toLocaleString()} orders` },
+    ` and ${l.itemsReadLocally.toLocaleString()} items were read on this laptop, with ${l.onDeviceCalls.toLocaleString()} Gemini Nano calls.`,
+  ]);
+  sentence(box, calls ? [{ text: `${calls} request${calls === 1 ? "" : "s"}`, accent: true }, " went to the cloud, shown in full below."] : ["Nothing has gone to the cloud."]);
+  body.append(box);
+  const dl = h("dl", "payload slip wide");
+  line(dl, "Orders read on this laptop", l.ordersReadLocally.toLocaleString());
+  line(dl, "Items read on this laptop", l.itemsReadLocally.toLocaleString());
+  line(dl, "Gemini Nano calls, on device", l.onDeviceCalls.toLocaleString());
+  line(dl, "Requests to the cloud", String(calls), true);
+  body.append(dl);
+  // every cloud request, word for word
   for (const call of l.cloudCalls) {
-    const h = document.createElement("p");
-    h.textContent = `${call.purpose}, ${call.model}, ${new Date(call.at).toLocaleString()}`;
+    const entry = h("div", "call");
+    const head = h("p", "call-head");
+    head.append(icon("send", 14), h("span", "", `${call.purpose}, ${call.model}, ${new Date(call.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`));
     const pre = document.createElement("pre");
     pre.textContent = call.sent;
-    body.append(h, pre);
+    entry.append(head, pre);
+    body.append(entry);
   }
 }
 void getLedger().then(renderLedger);

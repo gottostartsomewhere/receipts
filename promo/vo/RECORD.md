@@ -31,8 +31,8 @@ Speak a little slower than you'd talk, and smile on the first and last lines.
 10. Then each order is checked against the page. The total, an item and the date must be printed there, and a fee only counts inside its own order. Anything Nano made up is dropped.
 11. Next, Nano turns messy product names into things you'd recognise. Every label is stamped on device.
 12. Here's a full sample year. Two hundred and seventy five orders, and ten thousand two hundred rupees in fees on top.
-13. The fees receipt splits it by app, by kind and by month.
-14. And it works out the most a membership like Swiggy One could cost and still pay for itself.
+13. Every number on this page is a receipt. Tap the fees, and each one prints out, by kind and by app.
+14. Tap Swiggy, or October, or the membership. Swiggy One would have paid for itself at anything under two thousand six hundred rupees a year.
 15. You can ask it anything. Nano reads the question on the laptop, and the answer is counted from your orders, so it's exact.
 16. The Wrapped is the fun part, and the only part that uses the cloud.
 17. Before anything leaves, you see the whole list. Fourteen rounded facts. No items, no dates, no addresses.
