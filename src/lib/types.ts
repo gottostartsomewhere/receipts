@@ -30,9 +30,12 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   other: "Other",
 };
 
-export type StoreId = "amazon_in" | "amazon_com" | "swiggy" | "zomato" | "web" | "sample";
+export type StoreId = "amazon_in" | "amazon_com" | "amazon_uk" | "amazon_ca" | "amazon_au" | "swiggy" | "zomato" | "web" | "sample";
 
 export type Currency = "INR" | "USD" | "GBP" | "EUR" | "CAD" | "AUD";
+
+/** Where a shop sells: India, the United States, the United Kingdom, Canada, Australia. */
+export type Region = "IN" | "US" | "GB" | "CA" | "AU";
 
 export type OrderStatus = "delivered" | "cancelled" | "refunded" | "other";
 
@@ -57,6 +60,7 @@ const FEE_SYNONYMS: [RegExp, string][] = [
   [/convenience|booking fee|internet handling/, "convenience fee"],
   [/priority|express|rush/, "priority delivery fee"],
   [/expanded range|extended (range|distance)|long distance|distance fee/, "long distance fee"],
+  [/cash on delivery|pay on delivery|\bcod\b/, "cash on delivery fee"],
   [/small (cart|order|basket)|cart fee|minimum order/, "small order fee"],
   [/heavy|oversized?|bulky/, "heavy item fee"],
   [/driver benefit/, "driver benefits fee"],

@@ -1,4 +1,4 @@
-import type { Category } from "../types";
+import type { Category, Region } from "../types";
 
 // Shops read by the generic reader: Receipts opens the order-history page with the person's
 // own sign-in, loads the year, and Gemini Nano reads the orders off the page on the laptop.
@@ -7,7 +7,7 @@ import type { Category } from "../types";
 export interface CatalogShop {
   id: string;
   label: string;
-  region: "IN" | "US";
+  region: Region;
   ordersUrl: string;
   origins: string[];
   /** Every order from this shop is in this category (food apps, grocery apps, rides). */

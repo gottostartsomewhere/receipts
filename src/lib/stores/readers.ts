@@ -1,4 +1,5 @@
-import type { Order, StoreId } from "../types";
+import type { Order, Region, StoreId } from "../types";
+import { AMAZON_SITES, amazonFees, amazonOrderSummary, amazonSite } from "./amazon";
 import { parseDishString, parseLooseDate, parseMoney, parseSqlTime, parseZomatoTime, statusFrom } from "./parse";
 import { readPage } from "./anypage";
 import { loadOrdersPage, type CatalogShop } from "./catalog";
@@ -9,17 +10,17 @@ export interface StoreInfo {
   id: Exclude<StoreId, "sample" | "web">;
   label: string;
   origins: string[];
+  region: Region;
 }
 
 export const STORES: StoreInfo[] = [
-  { id: "amazon_in", label: "Amazon.in", origins: ["https://www.amazon.in/*"] },
-  { id: "amazon_com", label: "Amazon.com", origins: ["https://www.amazon.com/*"] },
-  { id: "swiggy", label: "Swiggy", origins: ["https://www.swiggy.com/*"] },
+  ...AMAZON_SITES.map((s) => ({ id: s.id, label: s.label, origins: [`https://${s.host}/*`], region: s.region })),
+  { id: "swiggy", label: "Swiggy", origins: ["https://www.swiggy.com/*"], region: "IN" },
   // Zomato's website became app-only in 2026 (no sign-in, no order history), so it is not
   // offered. The reader below stays for the day the web history returns.
 ];
 
-export type ReadProgress = (ordersSoFar: Order[]) => void;
+export type ReadProgress = (ordersSoFar: Order[], note?: string) => void;
 
 // ---------- Functions that run inside the store page (must be self-contained) ----------
 
@@ -29,6 +30,8 @@ interface AmazonRow {
   total: string;
   titles: string[];
   text: string;
+  /** The order's own page, where its summary (and its fees) are. */
+  details: string;
 }
 
 /**
@@ -57,7 +60,9 @@ async function amazonPage(): Promise<AmazonRow[] | "signin" | "changed"> {
     if (!emptyYear) return "changed";
   }
   return cards.map((card) => {
-    const row: AmazonRow = { orderNo: "", placed: "", total: "", titles: [], text: "" };
+    const row: AmazonRow = { orderNo: "", placed: "", total: "", titles: [], text: "", details: "" };
+    const link = card.querySelector<HTMLAnchorElement>('a[href*="order-details"]') ?? card.querySelector<HTMLAnchorElement>('a[href*="orderID="]');
+    if (link?.href.startsWith(location.origin)) row.details = link.href;
     for (const li of card.querySelectorAll(".order-header__header-list-item")) {
       const lines = (li as HTMLElement).innerText.split("\n").map((s) => s.trim()).filter(Boolean);
       const head = (lines[0] ?? "").toUpperCase();
@@ -184,14 +189,18 @@ async function zomatoOrders(year: number): Promise<ZomatoRow[]> {
 
 // ---------- Readers (run in the extension) ----------
 
-async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgress): Promise<Order[]> {
-  const domain = store.id === "amazon_in" ? "www.amazon.in" : "www.amazon.com";
-  const currency = store.id === "amazon_in" ? "INR" : "USD";
-  const base = `https://${domain}/your-orders/orders?timeFilter=year-${year}`;
+async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgress, signal?: AbortSignal): Promise<Order[]> {
+  const site = amazonSite(store.id);
+  if (!site) throw new Error(`No Amazon site for ${store.id}`);
+  const currency = site.currency;
+  const base = `https://${site.host}/your-orders/orders?timeFilter=year-${year}`;
   const orders = new Map<string, Order>();
+  const details = new Map<string, string>();
   const tabId = await openBackgroundTab(`${base}&startIndex=0`);
   try {
+    // 1. The order list: date, total, items and status of every order in the year.
     for (let start = 0; start < 1000; start += 10) {
+      if (signal?.aborted) break;
       if (start > 0) await navigateTab(tabId, `${base}&startIndex=${start}`);
       const rows = await runInTab(tabId, amazonPage, []);
       if (rows === "signin") throw new NotSignedIn(store.label);
@@ -204,6 +213,8 @@ async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgre
         const date = parseLooseDate(row.placed);
         if (!date || !date.startsWith(String(year))) continue;
         const id = row.orderNo || `${date}-${orders.size}`;
+        const detailsUrl = row.details || (row.orderNo ? `https://${site.host}/gp/your-account/order-details?orderID=${encodeURIComponent(row.orderNo)}` : "");
+        if (detailsUrl) details.set(id, detailsUrl);
         orders.set(id, {
           id: `${store.id}-${id}`,
           store: store.id,
@@ -217,6 +228,40 @@ async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgre
       }
       onProgress([...orders.values()]);
       if (rows.length < 10) break;
+    }
+
+    // 2. Each order's summary, for the fees the list doesn't show. Downloading the order's page
+    //    from inside the Amazon tab is quick; if Amazon only draws it in the browser, the tab
+    //    opens each order instead. If no summary can be read at all, the totals still stand.
+    let mode: "fetch" | "page" | undefined;
+    let read = 0;
+    let missed = 0;
+    const list = [...orders.entries()].filter(([, o]) => o.status === "delivered").slice(0, 400);
+    for (const [n, [id, order]] of list.entries()) {
+      if (signal?.aborted || (read === 0 && missed >= 4)) break;
+      const url = details.get(id);
+      if (!url) continue;
+      let lines: string[] | "signin" | null = null;
+      try {
+        if (mode !== "page") lines = await runInTab(tabId, amazonOrderSummary, [url]);
+        if (lines !== "signin" && !lines?.length && mode !== "fetch") {
+          mode = "page";
+          await navigateTab(tabId, url);
+          lines = await runInTab(tabId, amazonOrderSummary, [null]);
+        } else if (lines !== "signin" && lines?.length) mode ??= "fetch";
+      } catch (err) {
+        // a page that won't load costs that one order's fees, not the orders already read
+        console.warn("Receipts: could not read an Amazon order summary", err);
+        lines = null;
+      }
+      if (lines === "signin") break; // signed out partway: keep what was read
+      const summary = lines?.length ? amazonFees(lines) : null;
+      if (summary?.found) {
+        read += 1;
+        order.fees = summary.fees;
+      } else missed += 1;
+      onProgress([...orders.values()], `Reading order summaries for fees, ${n + 1} of ${list.length}`);
+      if (mode === "fetch") await new Promise((r) => setTimeout(r, 200));
     }
   } finally {
     await closeTab(tabId);
@@ -320,8 +365,8 @@ export async function readCatalogShop(
   });
 }
 
-export function readStore(store: StoreInfo, year: number, onProgress: ReadProgress): Promise<Order[]> {
+export function readStore(store: StoreInfo, year: number, onProgress: ReadProgress, signal?: AbortSignal): Promise<Order[]> {
   if (store.id === "swiggy") return readSwiggy(store, year, onProgress);
   if (store.id === "zomato") return readZomato(store, year, onProgress);
-  return readAmazon(store, year, onProgress);
+  return readAmazon(store, year, onProgress, signal);
 }

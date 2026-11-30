@@ -9,20 +9,21 @@ import { getLedger, onLedgerChange, recordOnDevice, recordRead, type DeviceLedge
 import { sampleOrders, type PersonaId } from "./lib/sample";
 import { forgetYear, loadTickedShops, loadYear, saveTickedShops, saveYear, type RunSource } from "./lib/store";
 import { readPage } from "./lib/stores/anypage";
+import { amazonFees, amazonOrderSummary } from "./lib/stores/amazon";
 import { CATALOG, type CatalogShop } from "./lib/stores/catalog";
 import { getPages, onPagesChange, removePage, type PageGrab } from "./lib/stores/pages";
 import { readCatalogShop, readStore, STORES, type StoreInfo } from "./lib/stores/readers";
 import { NotSignedIn, PageChanged } from "./lib/stores/tab";
 import { isProblem, readNote, reportUrl, shopRead, type ReadStatus, type ShopRead } from "./lib/coverage";
 import { countFacts, formatMoney, normalizeName, summarize, toCloudPayload, type CloudPayload } from "./lib/summary";
-import { CATEGORY_NAMES, type Currency, type ItemLabel, type Order } from "./lib/types";
+import { CATEGORY_NAMES, type Currency, type ItemLabel, type Order, type Region } from "./lib/types";
 import { localWrapped, writeWrapped, type Wrapped } from "./lib/wrapped";
 import { hydrateIcons, icon } from "./lib/icons";
 import { levers, type Lever } from "./lib/levers";
 import { exportRows, ordersCsv } from "./lib/export";
 import { feeCreep } from "./lib/creep";
 import { activeMonths, defaultPeriod, MONTHS, periodName, periodOrders, previousMonth, type Period } from "./lib/period";
-import { CURRENCY_NAMES, currenciesIn, exactMoney, inCurrency } from "./lib/money";
+import { CURRENCY_NAMES, currenciesIn, currencyForLocale, exactMoney, inCurrency } from "./lib/money";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 hydrateIcons();
@@ -92,18 +93,29 @@ document.querySelectorAll<HTMLInputElement>('input[name="sample"]').forEach((el)
 interface ShopOption {
   id: string;
   label: string;
-  region: "IN" | "US";
+  region: Region;
   beta: boolean;
   origins: string[];
 }
 
-const REGION_OF: Record<string, "IN" | "US"> = { amazon_in: "IN", swiggy: "IN", amazon_com: "US" };
 const VERIFIED = new Set(["amazon_in", "swiggy"]);
 const SHOPS: ShopOption[] = [
-  ...STORES.map((s) => ({ id: s.id, label: s.label, region: REGION_OF[s.id] ?? "IN", beta: !VERIFIED.has(s.id), origins: s.origins })),
+  ...STORES.map((s) => ({ id: s.id, label: s.label, region: s.region, beta: !VERIFIED.has(s.id), origins: s.origins })),
   ...CATALOG.map((c) => ({ id: c.id, label: c.label, region: c.region, beta: c.beta, origins: c.origins })),
 ];
-const HOME_REGION: "IN" | "US" = /Asia\/(Calcutta|Kolkata)/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "IN" : "US";
+const REGION_NAMES: Record<Region, string> = { IN: "India", US: "United States", GB: "United Kingdom", CA: "Canada", AU: "Australia" };
+
+/** Where this laptop is, from its time zone (and its language, where the zone is shared). */
+function homeRegion(): Region {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  if (/^Asia\/(Calcutta|Kolkata)$/.test(zone)) return "IN";
+  if (/^Australia\//.test(zone)) return "AU";
+  if (/^Europe\/(London|Belfast)$/.test(zone)) return "GB";
+  if (/^America\/(Toronto|Montreal|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Moncton|Whitehorse|Yellowknife|Iqaluit)$/.test(zone)) return "CA";
+  const lang = currencyForLocale(navigator.language);
+  return lang === "GBP" ? "GB" : lang === "CAD" ? "CA" : lang === "AUD" ? "AU" : lang === "INR" ? "IN" : "US";
+}
+const HOME_REGION: Region = homeRegion();
 
 // Each shop's own icon (its favicon), bundled so the start screen makes no network calls.
 const SHOP_ICONS = import.meta.glob<string>("./shops/*.png", { eager: true, query: "?url", import: "default" });
@@ -176,13 +188,13 @@ async function renderShops() {
   box.append(more);
   const drawer = $("shops-beta");
   drawer.replaceChildren();
-  const regions: ("IN" | "US")[] = HOME_REGION === "IN" ? ["IN", "US"] : ["US", "IN"];
+  const regions = [HOME_REGION, ...(Object.keys(REGION_NAMES) as Region[]).filter((r) => r !== HOME_REGION)];
   for (const region of regions) {
     const list = rest.filter((s) => s.region === region);
     if (!list.length) continue;
     const h = document.createElement("p");
     h.className = "label";
-    h.textContent = region === "IN" ? "India" : "United States";
+    h.textContent = REGION_NAMES[region];
     const grid = document.createElement("div");
     grid.className = "tiles";
     grid.append(...list.map((s) => shopTile(s, ticked)));
@@ -201,8 +213,8 @@ async function renderShops() {
 }
 void renderShops();
 
-// US visitors see the Seattle sample before the Chennai one.
-if (HOME_REGION === "US") {
+// Visitors outside India see the Seattle sample before the Chennai one.
+if (HOME_REGION !== "IN") {
   const seattle = document.querySelector('input[name="sample"][value="seattle"]')?.closest("label");
   const chennai = document.querySelector('input[name="sample"][value="chennai"]')?.closest("label");
   if (seattle && chennai) chennai.before(seattle);
@@ -400,11 +412,17 @@ async function loadStores(stores: StoreInfo[]): Promise<Order[]> {
     feedLine(`Opening ${store.label} in a background tab`, "");
     let printed = 0;
     try {
-      const orders = await readStore(store, YEAR, (soFar) => {
-        for (const o of soFar.slice(printed)) feedLine(o.merchant, formatMoney(o.total, o.currency));
-        printed = soFar.length;
-        $("count-orders").textContent = String(all.length + soFar.length);
-      });
+      const orders = await readStore(
+        store,
+        YEAR,
+        (soFar, note) => {
+          for (const o of soFar.slice(printed)) feedLine(o.merchant, formatMoney(o.total, o.currency));
+          printed = soFar.length;
+          $("count-orders").textContent = String(all.length + soFar.length);
+          if (note) $("reading-hint").textContent = `${store.label}: ${note.charAt(0).toLowerCase()}${note.slice(1)}.`;
+        },
+        state.abort?.signal,
+      );
       all.push(...orders);
       runReads.push(shopRead(store.id, store.label, orders.length ? "ok" : "empty", orders, YEAR));
       feedLine(`${store.label}: ${orders.length} orders in ${YEAR}`, "DONE");
@@ -1277,7 +1295,7 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency, pe
   lead.replaceChildren();
   if (report.total <= 0) {
     sentence(lead, [`No fees on top were printed on your ${period.month === undefined ? "" : `${MONTHS[period.month]} `}orders.`]);
-    p("Amazon and Flipkart order lists don't show fees. Swiggy, BookMyShow and food or grocery apps do, so read one of those to see what you paid on top.", "note");
+    p("Orders with free delivery often have none. Flipkart's order list doesn't show fees at all. Amazon, Swiggy, BookMyShow and food or grocery apps do.", "note");
     return;
   }
   const n = report.ordersWithFees;
@@ -1623,6 +1641,9 @@ void loadYear().then(async (saved) => {
 Object.assign(globalThis, {
   receiptsDebug: {
     normalizeName,
+    // the Amazon order-summary reader, run on any page (pass a URL to read that page instead)
+    amazonOrderSummary,
+    amazonFees,
     readPageText: (text: string, host = "example.com") =>
       readPage({ url: `https://${host}/orders`, host, title: host, text, at: Date.now() }, YEAR, (o) => console.log("Receipts debug order", o)),
   },
