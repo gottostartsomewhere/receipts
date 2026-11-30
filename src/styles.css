@@ -104,8 +104,10 @@ body.is-home .main { display: block; padding: 0 24px 96px; }
 .menu-btn[aria-expanded="true"] .ico { transform: rotate(-90deg); }
 .menu-btn:hover, .menu-btn[aria-expanded="true"] { border-color: var(--ink); color: var(--ink); }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; min-width: 230px; padding: 6px; background: var(--surface); border: 1.5px solid var(--ink); box-shadow: var(--hard); }
-.menu button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; color: var(--ink); font-size: 13px; text-align: left; }
-.menu button:hover { background: var(--surface-2); }
+.menu button, .menu a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; color: var(--ink); font-size: 13px; text-align: left; text-decoration: none; }
+.menu button:hover, .menu a:hover { background: var(--surface-2); }
+.hint a { color: var(--ink-soft); }
+.hint a:hover { color: var(--ink); }
 .menu .danger { color: var(--stamp-device); }
 .menu .danger.armed { background: var(--stamp-device); color: var(--surface); }
 .saved { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px dotted var(--line); font-size: 11px; color: var(--ink-faint); }

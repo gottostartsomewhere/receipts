@@ -32,6 +32,12 @@ These requests go to Google's Gemini models through Firebase AI Logic and are su
 - Pages you add with the icon are kept in session storage and are cleared when Chrome closes.
 - "Forget this year" deletes your saved year. Uninstalling Receipts deletes everything it stored.
 
+## Feedback pages
+
+- **When you remove Receipts,** Chrome opens a one-question page (gottostartsomewhere.github.io/receipts/bye/) asking why. Picking a reason sends only that reason to a Google Form. If you also type a comment and press Send, the comment is sent too. Nothing else is sent: nothing about your orders, no identifier, no cookies from Receipts.
+- **"Suggest something"** opens a page (gottostartsomewhere.github.io/receipts/suggest/) where you can suggest a shop or an idea. Only what you type there is sent, to the same Google Form. An email address is asked for only if you want a reply, and is optional.
+- Both pages are ordinary web pages. The extension sends nothing to them.
+
 ## What Receipts does not do
 
 - No accounts, no analytics, no ads, no tracking.

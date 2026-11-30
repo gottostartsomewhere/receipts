@@ -21,6 +21,10 @@ async function syncCheckoutSlips() {
   );
 }
 
+// When Receipts is removed, Chrome opens a one-question page asking why (site/bye). It sends
+// only the reason picked, and a comment if one is typed.
+chrome.runtime.setUninstallURL("https://gottostartsomewhere.github.io/receipts/bye/");
+
 chrome.runtime.onInstalled.addListener(() => void syncCheckoutSlips());
 chrome.runtime.onStartup.addListener(() => void syncCheckoutSlips());
 chrome.permissions.onAdded.addListener(() => void syncCheckoutSlips());

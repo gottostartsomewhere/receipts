@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipts was removed</title>
+<meta name="description" content="What made you remove Receipts?">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon128.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="https://chromewebstore.google.com/detail/receipts-spending-calcula/hjdjokpenomjadikmdegkjhemcbmdmja"><img src="../icon128.png" alt="">RECEIPTS</a>
+  <main class="sheet">
+    <p class="eyebrow">Receipts was removed</p>
+    <h1>Sorry to see it go<span class="red">.</span></h1>
+    <p class="lead">One question, if you have ten seconds. Receipts never sent anything about you anywhere, so this is the only way to find out. What made you remove it?</p>
+    <div class="choices" id="reasons" role="group" aria-label="Why you removed Receipts">
+      <button type="button" class="choice" aria-pressed="false">My shop wasn't there</button>
+      <button type="button" class="choice" aria-pressed="false">It couldn't read my orders</button>
+      <button type="button" class="choice" aria-pressed="false">It didn't find my fees</button>
+      <button type="button" class="choice" aria-pressed="false">Gemini Nano wouldn't run</button>
+      <button type="button" class="choice" aria-pressed="false">It was too slow</button>
+      <button type="button" class="choice" aria-pressed="false">I only wanted to try it</button>
+      <button type="button" class="choice" aria-pressed="false">A privacy worry</button>
+      <button type="button" class="choice" aria-pressed="false">It was hard to use</button>
+      <button type="button" class="choice" aria-pressed="false">Something else</button>
+    </div>
+    <p class="done" id="thanks" hidden>Thanks, noted. Only the reason you picked was sent.</p>
+    <form id="more" hidden>
+      <label for="text" id="label">Anything to add? Optional, and only sent if you press Send.</label>
+      <textarea id="text" maxlength="1000" placeholder="Which shop, what happened, or what would have kept you"></textarea>
+      <button class="send" type="submit">Send</button>
+    </form>
+    <p class="done" id="sent" hidden>Sent. Thank you, this helps a lot.</p>
+    <p class="done" id="noform" hidden>Thanks. This page can't send answers yet.</p>
+    <p class="foot">Removed it by accident? <a href="https://chromewebstore.google.com/detail/receipts-spending-calcula/hjdjokpenomjadikmdegkjhemcbmdmja">Add it back</a>. Your saved year was deleted with it.</p>
+  </main>
+</div>
+<script src="../form.js"></script>
+<script>
+(function () {
+  var box = document.getElementById("reasons"), more = document.getElementById("more"), reason = "", sentMore = false;
+  box.addEventListener("click", function (e) {
+    var b = e.target.closest(".choice");
+    if (!b || reason) return;
+    reason = b.textContent;
+    var ok = window.sendToForm("Removed: " + reason, "");
+    b.setAttribute("aria-pressed", "true");
+    box.classList.add("sent");
+    document.getElementById(ok ? "thanks" : "noform").hidden = false;
+    if (!ok) return;
+    more.hidden = false;
+    // "Something else" says nothing on its own, so it asks straight away; the reason is already counted
+    if (reason === "Something else" || reason === "My shop wasn't there") {
+      document.getElementById("label").textContent = reason === "Something else" ? "What was it? Only sent if you press Send." : "Which shop? Only sent if you press Send.";
+      document.getElementById("text").focus();
+    }
+  });
+  more.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = document.getElementById("text").value.trim();
+    if (!text || sentMore) return;
+    sentMore = true;
+    window.sendToForm("Removed: " + reason, text.slice(0, 1000));
+    more.hidden = true;
+    document.getElementById("sent").hidden = false;
+  });
+})();
+</script>
+</body>
+</html>

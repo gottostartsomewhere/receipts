@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suggest something for Receipts</title>
+<meta name="description" content="A shop to add, a fee it missed, or an idea for Receipts.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon128.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="https://chromewebstore.google.com/detail/receipts-spending-calcula/hjdjokpenomjadikmdegkjhemcbmdmja"><img src="../icon128.png" alt="">RECEIPTS</a>
+  <main class="sheet">
+    <p class="eyebrow">Suggest something</p>
+    <h1>What should Receipts do next<span class="red">?</span></h1>
+    <p class="lead">Pick one, then tell me a little more. I read every one.</p>
+    <form id="form">
+      <div class="choices" id="topics" role="radiogroup" aria-label="What it's about">
+        <button type="button" class="choice" aria-pressed="false" data-ask="Which shop, and which country?">Add a shop</button>
+        <button type="button" class="choice" aria-pressed="false" data-ask="Which shop, and what was the fee called?">A fee it missed</button>
+        <button type="button" class="choice" aria-pressed="false" data-ask="What would you like it to do?">An idea</button>
+        <button type="button" class="choice" aria-pressed="false" data-ask="What were you doing, and what happened?">Something broke</button>
+        <button type="button" class="choice" aria-pressed="false" data-ask="Go ahead">Something else</button>
+      </div>
+      <label for="text" id="label">Pick one above first.</label>
+      <textarea id="text" maxlength="1500" placeholder="A few words is plenty" disabled></textarea>
+      <label for="email">Email, only if you'd like a reply (optional)</label>
+      <input id="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com">
+      <button class="send" type="submit" id="send" disabled>Send</button>
+      <p class="note" style="margin-top:14px">Only what you type here is sent: no orders, no browsing, nothing from the extension.</p>
+    </form>
+    <p class="done" id="sent" hidden>Sent. Thank you, this is how Receipts decides what's next.</p>
+    <p class="done" id="noform" hidden>This page can't send answers yet. Sorry.</p>
+  </main>
+</div>
+<script src="../form.js"></script>
+<script>
+(function () {
+  var topics = document.getElementById("topics"), text = document.getElementById("text"), send = document.getElementById("send"), topic = "";
+  // the extension can open this page on a topic: ?topic=shop
+  var start = { shop: 0, fee: 1, idea: 2, bug: 3 }[new URLSearchParams(location.search).get("topic")];
+  function pick(b) {
+    topic = b.textContent;
+    topics.querySelectorAll(".choice").forEach(function (c) { c.setAttribute("aria-pressed", String(c === b)); });
+    document.getElementById("label").textContent = b.getAttribute("data-ask");
+    text.disabled = false;
+    send.disabled = false;
+    text.focus();
+  }
+  topics.addEventListener("click", function (e) { var b = e.target.closest(".choice"); if (b) pick(b); });
+  if (start !== undefined) pick(topics.querySelectorAll(".choice")[start]);
+  document.getElementById("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var body = text.value.trim();
+    if (!topic || !body) { text.focus(); return; }
+    var email = document.getElementById("email").value.trim();
+    var ok = window.sendToForm("Suggestion: " + topic, body.slice(0, 1500) + (email ? "\n\nReply to: " + email.slice(0, 120) : ""));
+    document.getElementById("form").hidden = true;
+    document.getElementById(ok ? "sent" : "noform").hidden = false;
+  });
+})();
+</script>
+</body>
+</html>
