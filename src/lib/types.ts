@@ -32,7 +32,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
 
 export type StoreId = "amazon_in" | "amazon_com" | "swiggy" | "zomato" | "web" | "sample";
 
-export type Currency = "INR" | "USD";
+export type Currency = "INR" | "USD" | "GBP" | "EUR" | "CAD" | "AUD";
 
 export type OrderStatus = "delivered" | "cancelled" | "refunded" | "other";
 
@@ -47,13 +47,25 @@ export interface Fee {
   amount: number;
 }
 
+// First match wins, so the specific names come before the general ones ("long distance delivery
+// fee" is a long distance fee, not a delivery fee).
 const FEE_SYNONYMS: [RegExp, string][] = [
+  // US apps often print fees and tax on one line. It can't be split, so it's named for what it is.
+  [/fees?\s*(&|and)\s*(estimated\s*)?tax/, "fees and taxes"],
+  [/regulatory/, "regulatory response fee"],
   [/platform/, "platform fee"],
   [/convenience|booking fee|internet handling/, "convenience fee"],
+  [/priority|express|rush/, "priority delivery fee"],
+  [/expanded range|extended (range|distance)|long distance|distance fee/, "long distance fee"],
+  [/small (cart|order|basket)|cart fee|minimum order/, "small order fee"],
+  [/heavy|oversized?|bulky/, "heavy item fee"],
+  [/driver benefit/, "driver benefits fee"],
   [/delivery|shipping/, "delivery fee"],
   [/pack/, "packing charges"],
+  [/\bbags?\b/, "bag fee"],
+  [/processing/, "processing fee"],
+  [/facility/, "facility charge"],
   [/handling/, "handling fee"],
-  [/small (cart|order|basket)|cart fee|minimum order/, "small order fee"],
   [/service/, "service fee"],
   [/late ?night|night fee/, "late night fee"],
   [/surge|rain|busy|peak/, "surge fee"],

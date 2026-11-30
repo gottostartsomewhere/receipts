@@ -5,7 +5,7 @@
 
 export interface WrapFacts {
   year: number;
-  currency: "INR" | "USD";
+  currency: "INR" | "USD" | "GBP" | "EUR" | "CAD" | "AUD";
   total_spend_rounded: number;
   orders: number;
   top_category: string;
@@ -68,7 +68,7 @@ export function checkFacts(input: unknown): WrapFacts {
     return v;
   };
 
-  const currency = oneOf("currency", ["INR", "USD"]) as WrapFacts["currency"];
+  const currency = oneOf("currency", ["INR", "USD", "GBP", "EUR", "CAD", "AUD"]) as WrapFacts["currency"];
   const money = currency === "INR" ? 100 : 10;
   const feeStep = currency === "INR" ? 10 : 1;
   const facts: WrapFacts = {
@@ -98,7 +98,7 @@ export function wrapPrompt(facts: WrapFacts): string {
 export const WRAP_SYSTEM_PROMPT =
   "You write a funny, warm 'year in shopping' recap, like a music-app Wrapped, from a handful of facts. " +
   "Tease, never shame. No profanity. Keep every line short enough to fit on a phone story card. " +
-  "Use the person's currency, with its symbol (₹ or $). Do not invent numbers that are not in the facts, except for playful comparisons " +
+  "Use the person's currency, with its usual symbol (₹, $, £, €, CA$ or A$). Do not invent numbers that are not in the facts, except for playful comparisons " +
   "(for example what the total could have bought), which must be clearly approximate. " +
   "If the facts include fees_rounded, the roast must say how much went on fees on top of what they bought, and be on their side about it. " +
   "Write plainly, the way a friend texts: everyday words, no em dashes or en dashes, no ellipses, no exclamation marks, no middle dots. " +

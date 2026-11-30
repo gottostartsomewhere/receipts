@@ -23,11 +23,15 @@ export function parseLooseDate(text: string): string | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
-/** "₹1,299.00", "$12.34", "Rs. 450" -> 1299, 12.34, 450. */
+/** "₹1,299.00", "$12.34", "Rs. 450", "₹1,29,999", "12,50 €", "1.299,00 €" -> 1299, 12.34, 450, 129999, 12.5, 1299. */
 export function parseMoney(text: string | number | undefined): number {
   if (typeof text === "number") return Number.isFinite(text) ? text : 0;
-  const m = /(\d[\d,]*(?:\.\d+)?)/.exec(String(text ?? "").replace(/\s/g, ""));
-  return m ? Number(m[1].replace(/,/g, "")) : 0;
+  const m = /\d(?:[\d.,]*\d)?/.exec(String(text ?? "").replace(/\s/g, ""));
+  if (!m) return 0;
+  // A comma before exactly two final digits is a decimal comma, as most of Europe writes money.
+  const decimalComma = /,\d{2}$/.test(m[0]) && !/\.\d{1,2}$/.test(m[0]);
+  const n = decimalComma ? m[0].replace(/\./g, "").replace(",", ".") : m[0].replace(/,/g, "");
+  return Number(n) || 0;
 }
 
 /** Swiggy: "2026-03-14 21:45:10" -> { date: "2026-03-14", hour: 21 }. */

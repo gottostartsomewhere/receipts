@@ -1,6 +1,7 @@
 // "Ask your receipts". Gemini Nano only translates the question into a tiny query; the answer
 // is calculated here from the orders, so the number is exact and nothing leaves the laptop.
 
+import { mainCurrency } from "./money";
 import { formatMoney, normalizeName } from "./summary";
 import { CATEGORY_NAMES, type Category, type ItemLabel, type Order } from "./types";
 
@@ -116,10 +117,12 @@ function isNight(hour?: number) {
 }
 
 export function answerQuery(query: Query, orders: Order[], labels: Map<string, ItemLabel>, year: number): Answer {
-  const currency = orders[0]?.currency ?? "INR";
+  // answers add up one currency: the one most of these orders were paid in
+  const currency = mainCurrency(orders);
   const pool = orders.filter(
     (o) =>
       o.status === "delivered" &&
+      o.currency === currency &&
       o.date.startsWith(String(year)) &&
       (!query.month || Number(o.date.slice(5, 7)) === query.month) &&
       (!query.night || isNight(o.hour)) &&

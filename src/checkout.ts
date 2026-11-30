@@ -3,7 +3,8 @@
 // Runs only on shops the person has let Receipts open (see background.ts). Sends nothing.
 
 import { parseBill, type Bill } from "./lib/checkout";
-import { formatMoney, shopOf } from "./lib/summary";
+import { detectCurrency, exactMoney, formatMoney } from "./lib/money";
+import { shopOf } from "./lib/summary";
 import type { Currency, Order } from "./lib/types";
 
 const SHOP_BY_HOST: [RegExp, string][] = [
@@ -101,8 +102,7 @@ async function yearFees(currency: Currency): Promise<number | undefined> {
 
 async function render(bill: Bill, currency: Currency) {
   // a bill is exact, so paise and cents are shown as printed (₹17.58, not ₹18)
-  const m = (n: number) =>
-    new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+  const m = (n: number) => exactMoney(n, currency);
   const head = document.createElement("div");
   head.className = "head";
   const brand = document.createElement("b");
@@ -153,7 +153,7 @@ function check() {
   if (key === shown) return;
   shown = key;
   if (!host.isConnected) document.documentElement.append(host);
-  void render(bill, /\$/.test(text ?? "") && !/₹/.test(text ?? "") ? "USD" : "INR");
+  void render(bill, detectCurrency(text ?? "", location.hostname, /\.in$/.test(location.hostname) || SHOP === "Swiggy" || SHOP === "Blinkit" ? "INR" : "USD"));
 }
 
 // Shops are single-page apps: watch for the cart changing, at most every half second.

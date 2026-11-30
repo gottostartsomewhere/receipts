@@ -48,6 +48,20 @@ function blinkitFees(subtotal: number, _qty: number, rand: () => number): Fee[] 
   return fees;
 }
 
+// Grocery delivery in the US: a service fee that's a share of the basket, a delivery fee that
+// drops on bigger baskets, Washington's charge for paper bags (12 cents each from 2026), and now
+// and then a heavy item or a faster slot.
+function instacartFees(subtotal: number, qty: number, rand: () => number): Fee[] {
+  const fees: Fee[] = [
+    { label: "service fee", amount: Math.max(2, subtotal * (0.05 + rand() * 0.05)) },
+    { label: "delivery fee", amount: subtotal >= 35 ? 3.99 : 7.99 },
+    { label: "bag fee", amount: Math.max(1, Math.ceil(qty / 4)) * 0.12 },
+  ];
+  if (rand() < 0.12) fees.push({ label: "heavy item fee", amount: 1.99 });
+  if (rand() < 0.1) fees.push({ label: "priority delivery fee", amount: 2.99 });
+  return fees;
+}
+
 // Ticket apps charge a convenience fee per ticket, plus GST on that fee.
 function ticketFees(_subtotal: number, qty: number, rand: () => number): Fee[] {
   return [{ label: "convenience fee", amount: qty * (24 + rand() * 12) * 1.18 }];
@@ -149,6 +163,31 @@ const SEATTLE: Persona = {
   ],
   foodOrders: 168,
   shopOrders: 37,
+  extras: [
+    {
+      shop: "Instacart",
+      places: ["PCC Community Markets", "QFC", "Safeway", "Costco"],
+      orders: 34,
+      products: [
+        { name: "Organic Bananas, 2 lb", price: [1.6, 2.2] },
+        { name: "Darigold 2% Milk, 1 gal", price: [5.49, 6.29] },
+        { name: "Dave's Killer Bread 21 Whole Grains", price: [6.49, 7.49] },
+        { name: "Tillamook Medium Cheddar, 2 lb", price: [11.99, 13.99] },
+        { name: "Organic Large Brown Eggs, 12 ct", price: [6.99, 8.49] },
+        { name: "Rainier Cherries, 1 lb", price: [5.99, 8.99] },
+        { name: "LaCroix Pamplemousse, 12 pack", price: [6.49, 7.99] },
+        { name: "Theo Sea Salt Dark Chocolate Bar", price: [4.29, 4.99] },
+        { name: "Chobani Greek Yogurt Vanilla, 32 oz", price: [5.99, 6.99] },
+        { name: "Kirkland Signature Bottled Water, 40 pack", price: [4.99, 5.99] },
+        { name: "Honeycrisp Apples, 3 lb bag", price: [5.99, 7.99] },
+        { name: "Tim's Cascade Style Potato Chips", price: [4.29, 4.99] },
+      ],
+      perOrder: [3, 8],
+      category: "groceries",
+      hours: [10, 11, 16, 17, 18, 19, 20],
+      fees: instacartFees,
+    },
+  ],
 };
 
 export type PersonaId = "chennai" | "seattle";
@@ -179,6 +218,11 @@ function foodFees(currency: Currency, app: string, food: number, hour: number, r
     fees.push({ label: "service fee", amount: Math.min(15, Math.max(3, food * 0.15)) });
     if (rand() < 0.55) fees.push({ label: "delivery fee", amount: 0.99 + Math.round(rand() * 4) });
     if (food < 15) fees.push({ label: "small order fee", amount: 2 });
+    // DoorDash added a $4.99 "regulatory response fee" to Seattle deliveries in January 2024,
+    // after the city's delivery pay law (GeekWire, KUOW). Reported through 2024; the sample keeps it.
+    if (app === "DoorDash") fees.push({ label: "regulatory response fee", amount: 4.99 });
+    if (rand() < 0.1) fees.push({ label: "long distance fee", amount: 1.99 + Math.round(rand()) });
+    if (rand() < 0.08) fees.push({ label: "priority delivery fee", amount: 2.99 });
   }
   return fees;
 }

@@ -1,5 +1,8 @@
+import { feeStep, formatMoney, inCurrency, mainCurrency, moneyStep } from "./money";
 import { CATEGORY_NAMES, type Category, type Currency, type ItemLabel, type Order } from "./types";
 import { cleanLabel } from "./wrapspec";
+
+export { formatMoney };
 
 export interface YearSummary {
   year: number;
@@ -13,7 +16,8 @@ export interface YearSummary {
   lateNightShare?: number;
   lateNightOrders: number;
   busiestMonth: { month: string; orders: number; spend: number };
-  biggestOrder: { total: number; label: string };
+  /** `others`: how many other things were in that order, so a two-item order isn't called one buy. */
+  biggestOrder: { total: number; label: string; others: number };
   cancelled: number;
   storesUsed: number;
   /** Charges on top of what was bought, from shops that show them. */
@@ -38,10 +42,12 @@ function isLateNight(hour: number): boolean {
 }
 
 /** Everything is computed here, on the laptop. Nothing in this file talks to the network. */
-export function summarize(orders: Order[], labels: Map<string, ItemLabel>, year: number): YearSummary {
-  const inYear = orders.filter((o) => o.date.startsWith(String(year)));
+export function summarize(orders: Order[], labels: Map<string, ItemLabel>, year: number, only?: Currency): YearSummary {
+  const anyCurrency = orders.filter((o) => o.date.startsWith(String(year)));
+  // One currency at a time: rupees and dollars are never added together.
+  const currency: Currency = only ?? mainCurrency(anyCurrency);
+  const inYear = inCurrency(anyCurrency, currency);
   const delivered = inYear.filter((o) => o.status === "delivered");
-  const currency: Currency = delivered[0]?.currency ?? inYear[0]?.currency ?? "INR";
 
   const catSpend = new Map<Category, { spend: number; orders: Set<string> }>();
   const labelCount = new Map<string, number>();
@@ -50,7 +56,7 @@ export function summarize(orders: Order[], labels: Map<string, ItemLabel>, year:
   let itemCount = 0;
   let lateNightOrders = 0;
   let withHour = 0;
-  let biggest: { total: number; label: string } = { total: 0, label: "" };
+  let biggest: { total: number; label: string; others: number } = { total: 0, label: "", others: 0 };
   const feeLabels = new Map<string, number>();
   const feeShops = new Map<string, number>();
   let totalFees = 0;
@@ -90,7 +96,7 @@ export function summarize(orders: Order[], labels: Map<string, ItemLabel>, year:
       c.orders.add(order.id);
       catSpend.set(category, c);
     }
-    if (order.total > biggest.total) biggest = { total: order.total, label: orderTopLabel };
+    if (order.total > biggest.total) biggest = { total: order.total, label: orderTopLabel, others: items.length - 1 };
   }
 
   const byCategory = [...catSpend.entries()]
@@ -118,7 +124,7 @@ export function summarize(orders: Order[], labels: Map<string, ItemLabel>, year:
     lateNightShare: withHour > 0 ? lateNightOrders / withHour : undefined,
     lateNightOrders,
     busiestMonth,
-    biggestOrder: { total: Math.round(biggest.total), label: biggest.label },
+    biggestOrder: { total: Math.round(biggest.total), label: biggest.label, others: biggest.others },
     cancelled: inYear.filter((o) => o.status === "cancelled" || o.status === "refunded").length,
     storesUsed: new Set(delivered.map((o) => o.store)).size,
     totalFees: Math.round(totalFees * 100) / 100,
@@ -150,12 +156,12 @@ export interface CloudPayload {
 }
 
 function roundMoney(amount: number, currency: Currency): number {
-  const step = currency === "INR" ? 100 : 10;
+  const step = moneyStep(currency);
   return Math.round(amount / step) * step;
 }
 
 function roundFees(amount: number, currency: Currency): number {
-  const step = currency === "INR" ? 10 : 1;
+  const step = feeStep(currency);
   return Math.round(amount / step) * step;
 }
 
@@ -185,15 +191,4 @@ export function toCloudPayload(s: YearSummary): CloudPayload {
 
 export function countFacts(payload: CloudPayload): number {
   return Object.values(payload).filter((v) => v !== undefined).length;
-}
-
-export function formatMoney(amount: number, currency: Currency): string {
-  // Dollar amounts keep their cents ($24.17); rupee amounts and rounded totals do not.
-  const cents = currency === "USD" && !Number.isInteger(amount) ? 2 : 0;
-  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: cents,
-    maximumFractionDigits: cents,
-  }).format(amount);
 }

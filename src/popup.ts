@@ -2,6 +2,7 @@
 // enough. Everything is worked out from the year saved in this browser; nothing is fetched.
 
 import { feeReport } from "./lib/fees";
+import { inCurrency, mainCurrency } from "./lib/money";
 import { MONTHS, periodOrders } from "./lib/period";
 import { loadYear } from "./lib/store";
 import { captureTab } from "./lib/stores/pages";
@@ -46,16 +47,17 @@ async function render() {
     $("pop-open").textContent = "OPEN RECEIPTS";
     return;
   }
-  const currency = saved.orders[0].currency;
+  // one currency on the slip, the one most orders were paid in; nothing is added across currencies
+  const currency = mainCurrency(saved.orders);
   const m = (n: number) => formatMoney(n, currency);
   const month = { year: saved.year, month: now.getMonth() };
-  const orders = periodOrders(saved.orders, month).filter((o) => o.status === "delivered");
+  const orders = periodOrders(inCurrency(saved.orders, currency), month).filter((o) => o.status === "delivered");
   const fees = feeReport(orders, saved.year);
   $("pop-head").textContent = `${MONTHS[month.month]} so far`;
   line(lines, "Fees on top", m(fees.total), true);
   line(lines, "Orders", String(orders.length));
   if (fees.byShop[0]) line(lines, `Most to ${fees.byShop[0].shop}`, m(fees.byShop[0].amount));
-  const last = [...saved.orders].filter((o) => o.status === "delivered").sort((a, b) => b.date.localeCompare(a.date) || (b.hour ?? 0) - (a.hour ?? 0))[0];
+  const last = inCurrency(saved.orders, currency).filter((o) => o.status === "delivered").sort((a, b) => b.date.localeCompare(a.date) || (b.hour ?? 0) - (a.hour ?? 0))[0];
   if (last) {
     const paid = (last.fees ?? []).reduce((n, f) => n + Math.max(0, f.amount), 0);
     const d = new Date(`${last.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });

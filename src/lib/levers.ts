@@ -141,6 +141,18 @@ export function levers(orders: Order[], money: (n: number) => string): Lever[] {
       case "cancellation fee":
         text = ` in ${names} on ${where}, charged for cancelling after the order was accepted.`;
         break;
+      case "fees and taxes":
+        text = ` in fees and taxes on ${where}. ${g.shop} printed them as one line, so this includes tax. Each order's own receipt shows the split.`;
+        break;
+      case "regulatory response fee":
+        text = ` in ${names} on ${where}. ${g.shop} adds it to deliveries in some cities, so picking the order up yourself skips it.`;
+        break;
+      case "long distance fee":
+        text = ` in ${names} on ${where}, charged when the place is far from you. Somewhere closer skips it.`;
+        break;
+      case "priority delivery fee":
+        text = ` in ${names} on ${where}, paid to get the order sooner. Standard delivery skips it.`;
+        break;
       default:
         text = ` in ${names} on ${where}.`;
     }

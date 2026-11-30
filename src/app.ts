@@ -22,6 +22,7 @@ import { levers, type Lever } from "./lib/levers";
 import { exportRows, ordersCsv } from "./lib/export";
 import { feeCreep } from "./lib/creep";
 import { activeMonths, defaultPeriod, MONTHS, periodName, periodOrders, previousMonth, type Period } from "./lib/period";
+import { CURRENCY_NAMES, currenciesIn, exactMoney, inCurrency } from "./lib/money";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 hydrateIcons();
@@ -53,7 +54,20 @@ const state: {
   reads?: ShopRead[];
   savedAt?: string;
   abort?: AbortController;
+  /** The currency the statement is in, when the person picked one. */
+  currency?: Currency;
 } = { orders: [], labels: new Map() };
+
+/** The currency the year is shown in: the one picked, or the one most orders were paid in. */
+function viewCurrency(): Currency {
+  const have = currenciesIn(state.orders);
+  return have.some((c) => c.currency === state.currency) ? state.currency! : (have[0]?.currency ?? "INR");
+}
+
+/** The orders on show. Orders in other currencies are kept, never added into these totals. */
+function shown(): Order[] {
+  return inCurrency(state.orders, viewCurrency());
+}
 
 $("today").textContent = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
 
@@ -578,6 +592,7 @@ async function run(source: RunSource, load: () => Promise<Order[]>, allowCloud: 
 
   // 3. Keep the year in this browser, so reopening Receipts shows it straight away.
   state.orders = orders;
+  state.currency = undefined;
   state.labels = labels;
   state.source = source;
   state.wrapped = undefined;
@@ -766,10 +781,6 @@ function monthSlip(values: number[], money: (n: number) => string, peak: number)
 
 const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-/** Money as printed on a bill: paise and cents kept when there are any (₹17.58, ₹200). */
-const exactMoney = (n: number, currency: Currency) =>
-  new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
-
 /** The statement for a month or the year: sentences whose numbers print their breakdown. */
 function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType<typeof feeReport>, period: Period, yearFees: ReturnType<typeof feeReport>) {
   const m = (n: number) => formatMoney(n, summary.currency);
@@ -836,7 +847,7 @@ function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType
     }
 
     // Fee creep: a flat fee that went up during the year, and what that has cost
-    const creep = feeCreep(state.orders.filter((o) => o.date.startsWith(String(period.year))))[0];
+    const creep = feeCreep(shown().filter((o) => o.date.startsWith(String(period.year))))[0];
     if (creep) {
       const x = (n: number) => exactMoney(n, summary.currency);
       const first = creep.levels[0];
@@ -875,7 +886,13 @@ function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType
   }
 
   // 4. The biggest buy
-  sentence(box, ["Your biggest buy was ", { text: titleCase(summary.biggestOrder.label) }, ` at ${m(summary.biggestOrder.total)}.`]);
+  const big = summary.biggestOrder;
+  sentence(
+    box,
+    big.others > 0
+      ? ["Your biggest order was ", { text: m(big.total) }, `: ${titleCase(big.label)} and ${big.others === 1 ? "one more thing" : `${big.others} more things`}.`]
+      : ["Your biggest buy was ", { text: titleCase(big.label) }, ` at ${m(big.total)}.`],
+  );
 
   // 5. What would ever leave: the Wrapped is for the year
   if (month === undefined && state.payload) {
@@ -935,7 +952,7 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
     sentence(
       box,
       [
-        "A ",
+        /^[AEIOU]/i.test(offer.name) ? "An " : "A ",
         {
           text: offer.name,
           shop: offer.shop,
@@ -1025,7 +1042,7 @@ function renderMonths(yearFees: ReturnType<typeof feeReport>, period: Period, cu
   nav.replaceChildren();
   const now = new Date();
   const last = period.year === now.getFullYear() ? now.getMonth() : 11;
-  const active = new Set(activeMonths(state.orders, period.year));
+  const active = new Set(activeMonths(shown(), period.year));
   const top = Math.max(...yearFees.byMonth, 1);
   for (let i = 0; i <= last; i++) {
     const b = h("button", "mo");
@@ -1074,7 +1091,7 @@ const periodSlug = (p: Period) => (p.month === undefined ? `${p.year}` : `${p.ye
 
 $("export-csv").addEventListener("click", () => {
   const p = state.period ?? { year: YEAR };
-  download(`receipts-${periodSlug(p)}.csv`, ordersCsv(periodOrders(state.orders, p)), "text/csv;charset=utf-8");
+  download(`receipts-${periodSlug(p)}.csv`, ordersCsv(periodOrders(shown(), p)), "text/csv;charset=utf-8");
 });
 
 $("export-pdf").addEventListener("click", () => {
@@ -1084,12 +1101,11 @@ $("export-pdf").addEventListener("click", () => {
 
 /** A plain, black-and-white statement for the chosen month, laid out for paper. */
 function buildPrintSheet(p: Period) {
-  const orders = periodOrders(state.orders, p);
+  const orders = periodOrders(shown(), p);
   const rows = exportRows(orders).filter((r) => r.status === "delivered");
-  const currency: Currency = state.orders[0]?.currency ?? "INR";
+  const currency = viewCurrency();
   const m = (n: number) => formatMoney(n, currency);
-  const exact = (n: number) =>
-    new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+  const exact = (n: number) => exactMoney(n, currency);
   const fees = feeReport(orders, p.year);
   const sum = (k: "itemTotal" | "fees" | "total") => Math.round(rows.reduce((n, r) => n + r[k], 0) * 100) / 100;
 
@@ -1149,11 +1165,12 @@ function setPeriod(p: Period) {
 /** Everything that changes with the month: the strip, the statement, ways to pay less, the fees tab. */
 function renderPeriod() {
   const p = state.period ?? { year: YEAR };
-  const orders = periodOrders(state.orders, p);
-  const summary = summarize(orders, state.labels, p.year);
+  const currency = viewCurrency();
+  const orders = periodOrders(shown(), p);
+  const summary = summarize(orders, state.labels, p.year, currency);
   const fees = feeReport(orders, p.year);
-  const yearFees = feeReport(state.orders, p.year);
-  const currency: Currency = state.orders[0]?.currency ?? summary.currency;
+  const yearFees = feeReport(shown(), p.year);
+  renderCurrencyNote(currency);
   $("home-eyebrow").textContent = `${p.month === undefined ? `The whole of ${p.year}` : periodName(p)}, read from ${state.source?.label ?? "your shops"}`;
   $("nav-fees").textContent = fees.total > 0 ? formatMoney(fees.total, currency) : "";
   renderMonths(yearFees, p, currency);
@@ -1166,11 +1183,37 @@ function renderPeriod() {
   renderFees(fees, currency, p);
 }
 
+/**
+ * When a year has orders in more than one currency (Amazon.in and Amazon.com, say), each is
+ * shown on its own. This says the others are there and switches between them.
+ */
+function renderCurrencyNote(current: Currency) {
+  const note = $("currency-note");
+  const have = currenciesIn(state.orders.filter((o) => o.date.startsWith(String(YEAR))));
+  const others = have.filter((c) => c.currency !== current && c.orders > 0);
+  note.hidden = others.length === 0;
+  if (note.hidden) return;
+  const parts: (string | HTMLElement)[] = [];
+  const list = others.map((c) => `${c.orders.toLocaleString()} order${c.orders === 1 ? "" : "s"} in ${CURRENCY_NAMES[c.currency]}`);
+  parts.push(h("span", "", `You also have ${list.join(" and ")}. Each currency is added up on its own.`));
+  for (const c of others) {
+    const b = h("button", "text-btn", `Show ${CURRENCY_NAMES[c.currency]}`);
+    b.type = "button";
+    b.addEventListener("click", () => {
+      state.currency = c.currency;
+      state.period = defaultPeriod(shown(), YEAR);
+      renderPeriod();
+    });
+    parts.push(b);
+  }
+  note.replaceChildren(...parts);
+}
+
 async function showHome() {
-  const summary = summarize(state.orders, state.labels, YEAR);
+  const summary = summarize(shown(), state.labels, YEAR);
   const payload = toCloudPayload(summary);
   state.payload = payload;
-  const fees = feeReport(state.orders, YEAR);
+  const fees = feeReport(shown(), YEAR);
 
   $("source-label").textContent = state.source?.label ?? "";
 
@@ -1185,7 +1228,7 @@ async function showHome() {
   setUpAsk(summary.topLabels[0]?.label, summary.busiestMonth.month, summary.lateNightShare !== undefined, fees.total > 0);
 
   // Open on this month, like a statement
-  state.period = defaultPeriod(state.orders, YEAR);
+  state.period = defaultPeriod(shown(), YEAR);
   renderPeriod();
   renderReads();
 
@@ -1375,7 +1418,7 @@ async function ask(question: string) {
     }
   }
   query ??= ruleQuery(q, known);
-  const answer = answerQuery(query, state.orders, state.labels, YEAR);
+  const answer = answerQuery(query, shown(), state.labels, YEAR);
 
   aEl.replaceChildren();
   const l = document.createElement("span");
@@ -1452,7 +1495,8 @@ async function renderWrapped(w: Wrapped) {
   closing.append(big, small);
 
   // Cloud-written cards first, then cards that only ever existed on this laptop, then the closer.
-  const insights = privateInsights(state.orders, state.labels, p.year);
+  // the private cards are in the same currency as the facts the Wrapped was made from
+  const insights = privateInsights(inCurrency(state.orders, p.currency), state.labels, p.year);
   const specs: (CardSpec & { stamp?: string })[] = [
     ...w.cards,
     ...privateCards(insights, p.currency).map((c) => ({ ...c, stamp: "Never left my laptop" })),
@@ -1519,6 +1563,7 @@ $("forget").addEventListener("click", async () => {
   label.textContent = "Forget this year";
   await forgetYear();
   state.orders = [];
+  state.currency = undefined;
   state.labels = new Map();
   state.wrapped = undefined;
   state.source = undefined;
@@ -1564,6 +1609,7 @@ onLedgerChange(renderLedger);
 void loadYear().then(async (saved) => {
   if (!saved || saved.year !== YEAR || !saved.orders?.length) return;
   state.orders = saved.orders;
+  state.currency = undefined;
   state.labels = new Map(saved.labels ?? []);
   state.source = saved.source;
   state.wrapped = saved.wrapped;

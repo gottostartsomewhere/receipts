@@ -4,6 +4,7 @@
 
 import { CLOUD_LABEL_MODEL, extractModel } from "../firebase";
 import { recordCloud, recordOnDevice } from "../ledger";
+import { currencyForLocale, detectCurrency } from "../money";
 import { normalizeFeeLabel, type Category, type Currency, type Fee, type Order } from "../types";
 import type { PageGrab } from "./pages";
 
@@ -134,10 +135,11 @@ export function groundTotal(o: ExtractedOrder, pageText: string): ExtractedOrder
   return squash(pageText).includes(String(Math.floor(o.total))) ? o : null;
 }
 
-export function detectCurrency(text: string): Currency {
-  const rupees = (text.match(/₹|\bRs\.?|\bINR\b/g) ?? []).length;
-  const dollars = (text.match(/\$|\bUSD\b/g) ?? []).length;
-  return dollars > rupees ? "USD" : "INR";
+export { detectCurrency };
+
+/** The currency of the browser's region, for pages that print no currency sign at all. */
+function localCurrency(): Currency {
+  return currencyForLocale(globalThis.navigator?.language) ?? "INR";
 }
 
 function siteName(host: string): string {
@@ -168,7 +170,7 @@ export async function readPage(
   signal?: AbortSignal,
   opts: ReadPageOptions = {},
 ): Promise<Order[]> {
-  const currency = detectCurrency(page.text);
+  const currency = detectCurrency(page.text, page.host, localCurrency());
   const model = extractModel(year, opts.demoPage);
   const seen = new Set<string>();
   const orders: Order[] = [];

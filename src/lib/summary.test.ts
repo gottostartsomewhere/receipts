@@ -42,7 +42,12 @@ describe("summarize", () => {
     expect(s.topLabels[0]).toEqual({ label: "biryani", count: 3 });
     expect(s.byCategory[0]).toMatchObject({ category: "electronics", spend: 1000 });
     expect(s.lateNightShare).toBeCloseTo(0.5);
-    expect(s.biggestOrder).toEqual({ total: 1000, label: "wireless mouse" });
+    expect(s.biggestOrder).toEqual({ total: 1000, label: "wireless mouse", others: 0 });
+  });
+
+  it("says when the biggest order held more than one thing", () => {
+    const s = summarize([order({ total: 337, items: [{ name: "Wireless Mouse", qty: 1 }, { name: "Running Shoes", qty: 1 }] })], new Map(), 2026);
+    expect(s.biggestOrder).toEqual({ total: 337, label: "wireless mouse", others: 1 });
   });
 });
 

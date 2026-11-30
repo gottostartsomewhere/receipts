@@ -192,6 +192,7 @@ body.is-home .main { display: block; padding: 0 24px 96px; }
 /* a year read from real shops that has gone out of date */
 .stale { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -28px 0 26px; padding: 10px 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-soft); }
 .stale .text-btn { font-size: 14px; color: var(--ink); border-color: var(--ink); }
+.stale + .stale { margin-top: -18px; }
 
 /* ================= Buttons ================= */
 .print { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 0; background: var(--ink); color: var(--surface); font-family: var(--mono); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; transition: transform 0.1s, filter 0.15s; }
@@ -453,6 +454,8 @@ body.pop { width: 320px; min-height: 0; margin: 0; background: var(--desk); }
   .tabs { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .tab { padding: 8px 8px; }
   .sheet { padding: 32px 22px 28px; }
+  .stale { margin-top: -14px; }
+  .stale + .stale { margin-top: -14px; }
   .facts { columns: 1; }
 }
 @media (max-width: 380px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
