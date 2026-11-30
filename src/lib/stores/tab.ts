@@ -2,6 +2,14 @@
 // closes. That way the store's sign-in applies, and pages that only render in a browser
 // (Amazon decrypts order contents client-side) are read exactly as the person would see them.
 
+/** The shop's page didn't look like anything Receipts knows: usually the shop changed it. */
+export class PageChanged extends Error {
+  constructor(store: string) {
+    super(`${store}'s order page has changed`);
+    this.name = "PageChanged";
+  }
+}
+
 export class NotSignedIn extends Error {
   constructor(store: string) {
     super(`Not signed in to ${store}`);

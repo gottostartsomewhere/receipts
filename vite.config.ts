@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => {
         input: {
           app: resolve(here, "src/app.html"),
           demo: resolve(here, "src/demo-shop.html"),
+          popup: resolve(here, "src/popup.html"),
+          "demo-checkout": resolve(here, "src/demo-checkout.html"),
           ...(web ? {} : { background: resolve(here, "src/background.ts") }),
         } as Record<string, string>,
         output: {

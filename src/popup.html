@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Receipts</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body class="pop">
+    <main class="pop-slip">
+      <p class="pop-brand"><img src="/icons/icon32.png" alt="" /><span>RECEIPTS</span></p>
+      <p class="pop-head" id="pop-head">Your month</p>
+      <dl class="payload" id="pop-lines"></dl>
+      <p class="pop-note" id="pop-note" hidden></p>
+      <div class="pop-actions">
+        <button class="print" id="pop-open" type="button">OPEN STATEMENT</button>
+        <button class="text-btn" id="pop-add" type="button" hidden>Add this page to Receipts</button>
+      </div>
+    </main>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

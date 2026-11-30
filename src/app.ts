@@ -2,7 +2,7 @@ import { answerQuery, groundQuery, parseQueryLine, ruleQuery, type Query } from 
 import { downloadCanvas, drawCard, type CardSpec } from "./lib/cards";
 import { feeReport } from "./lib/fees";
 import { breakEvens } from "./lib/memberships";
-import { askModel, firebaseConfigured, labelModel, nanoState, warmNano, type NanoState } from "./lib/firebase";
+import { askModel, cloudDirect, firebaseConfigured, labelModel, nanoState, warmNano, type NanoState } from "./lib/firebase";
 import { privateCards, privateInsights } from "./lib/insights";
 import { labelItems, uniqueItemNames } from "./lib/labeler";
 import { getLedger, onLedgerChange, recordOnDevice, recordRead, type DeviceLedger } from "./lib/ledger";
@@ -12,11 +12,16 @@ import { readPage } from "./lib/stores/anypage";
 import { CATALOG, type CatalogShop } from "./lib/stores/catalog";
 import { getPages, onPagesChange, removePage, type PageGrab } from "./lib/stores/pages";
 import { readCatalogShop, readStore, STORES, type StoreInfo } from "./lib/stores/readers";
-import { NotSignedIn } from "./lib/stores/tab";
+import { NotSignedIn, PageChanged } from "./lib/stores/tab";
+import { isProblem, readNote, reportUrl, shopRead, type ReadStatus, type ShopRead } from "./lib/coverage";
 import { countFacts, formatMoney, normalizeName, summarize, toCloudPayload, type CloudPayload } from "./lib/summary";
 import { CATEGORY_NAMES, type Currency, type ItemLabel, type Order } from "./lib/types";
 import { localWrapped, writeWrapped, type Wrapped } from "./lib/wrapped";
 import { hydrateIcons, icon } from "./lib/icons";
+import { levers, type Lever } from "./lib/levers";
+import { exportRows, ordersCsv } from "./lib/export";
+import { feeCreep } from "./lib/creep";
+import { activeMonths, defaultPeriod, MONTHS, periodName, periodOrders, previousMonth, type Period } from "./lib/period";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 hydrateIcons();
@@ -42,6 +47,10 @@ const state: {
   wrapped?: Wrapped;
   sentToCloud?: boolean;
   source?: RunSource;
+  /** The month (or the year) the statement shows. */
+  period?: Period;
+  /** What was read from each shop. */
+  reads?: ShopRead[];
   savedAt?: string;
   abort?: AbortController;
 } = { orders: [], labels: new Map() };
@@ -231,7 +240,8 @@ async function refreshNano() {
   };
   $("nano-state").textContent = text[nano];
   $("nano-chip").dataset.state = nano;
-  $("cloud-optin").hidden = nano !== "unavailable" || !firebaseConfigured;
+  // cloud labelling needs a build that may call Gemini directly; a keyless build skips it
+  $("cloud-optin").hidden = nano !== "unavailable" || !firebaseConfigured || !cloudDirect;
 }
 void refreshNano().then(() => {
   if (nano === "available") void warmNano();
@@ -364,6 +374,10 @@ async function loadSample(persona: PersonaId): Promise<Order[]> {
 }
 
 /** Reads each chosen store in a background tab. A store that fails is skipped, not fatal. */
+/** What each shop in this read gave back, for the statement's "read from" lines. */
+let runReads: ShopRead[] = [];
+const failure = (err: unknown): ReadStatus => (err instanceof NotSignedIn ? "signin" : err instanceof PageChanged ? "changed" : "failed");
+
 async function loadStores(stores: StoreInfo[]): Promise<Order[]> {
   const all: Order[] = [];
   for (const [n, store] of stores.entries()) {
@@ -378,9 +392,11 @@ async function loadStores(stores: StoreInfo[]): Promise<Order[]> {
         $("count-orders").textContent = String(all.length + soFar.length);
       });
       all.push(...orders);
+      runReads.push(shopRead(store.id, store.label, orders.length ? "ok" : "empty", orders, YEAR));
       feedLine(`${store.label}: ${orders.length} orders in ${YEAR}`, "DONE");
     } catch (err) {
       console.warn(`Receipts: could not read ${store.label}`, err);
+      runReads.push(shopRead(store.id, store.label, failure(err)));
       feedLine(err instanceof NotSignedIn ? `${store.label}: not signed in` : `${store.label}: could not read`, "SKIPPED");
     }
     $("count-orders").textContent = String(all.length);
@@ -419,6 +435,10 @@ async function loadDemo(): Promise<Order[]> {
     feedLine("Demo store: Firebase is not set up in this build", "SKIPPED");
     return [];
   }
+  if (nano !== "available" && !cloudDirect) {
+    feedLine("Demo store: needs Gemini Nano on this laptop. Try a sample year instead.", "SKIPPED");
+    return [];
+  }
   feedLine(nano === "available" ? "Opening the demo store page" : "No Nano here: the cloud reads the made-up demo page", "");
   const text = await renderedText("./demo-shop.html");
   const page: PageGrab = { url: new URL("./demo-shop.html", location.href).href, host: "halfway.market (demo)", title: "Halfway Market", text, at: Date.now() };
@@ -445,6 +465,7 @@ async function loadCatalog(shops: CatalogShop[]): Promise<Order[]> {
     $("reading-title").textContent = `READING ${shop.label}`;
     $("reading-hint").textContent = `${shop.label}: loading the year in a background tab, then Nano reads it.`;
     if (nano !== "available" || !firebaseConfigured) {
+      runReads.push(shopRead(shop.id, shop.label, "needs_nano"));
       feedLine(`${shop.label}: needs Gemini Nano on this laptop`, "SKIPPED");
       continue;
     }
@@ -460,9 +481,11 @@ async function loadCatalog(shops: CatalogShop[]): Promise<Order[]> {
         },
         state.abort?.signal,
       );
+      runReads.push(shopRead(shop.id, shop.label, found.length ? "ok" : "empty", found, YEAR));
       feedLine(found.length ? `${shop.label}: ${found.length} orders, each checked against the page` : `${shop.label}: no ${YEAR} orders found`, "DONE");
     } catch (err) {
       console.warn(`Receipts: could not read ${shop.label}`, err);
+      runReads.push(shopRead(shop.id, shop.label, failure(err)));
       feedLine(err instanceof NotSignedIn ? `${shop.label}: not signed in` : `${shop.label}: could not read`, "SKIPPED");
     }
   }
@@ -475,6 +498,7 @@ async function loadPages(chosen: PageGrab[]): Promise<Order[]> {
   for (const page of chosen) {
     $("reading-title").textContent = `GEMINI NANO IS READING ${page.host}`;
     if (nano !== "available" || !firebaseConfigured) {
+      runReads.push(shopRead(page.host, page.host, "needs_nano"));
       feedLine(`${page.host}: needs Gemini Nano on this laptop`, "SKIPPED");
       continue;
     }
@@ -490,9 +514,11 @@ async function loadPages(chosen: PageGrab[]): Promise<Order[]> {
         },
         state.abort?.signal,
       );
+      runReads.push(shopRead(page.host, page.host, found.length ? "ok" : "empty", found, YEAR));
       feedLine(`${page.host}: ${found.length} orders checked against the page`, "DONE");
     } catch (err) {
       console.warn(`Receipts: could not read ${page.host}`, err);
+      runReads.push(shopRead(page.host, page.host, "failed"));
       feedLine(`${page.host}: could not read`, "SKIPPED");
     }
   }
@@ -501,6 +527,7 @@ async function loadPages(chosen: PageGrab[]): Promise<Order[]> {
 
 async function run(source: RunSource, load: () => Promise<Order[]>, allowCloud: boolean) {
   state.abort = new AbortController();
+  runReads = [];
   $("feed").replaceChildren();
   $("count-orders").textContent = "0";
   $("count-items").textContent = "0";
@@ -515,7 +542,11 @@ async function run(source: RunSource, load: () => Promise<Order[]>, allowCloud: 
   const delivered = orders.filter((o) => o.date.startsWith(String(YEAR)));
   if (delivered.length === 0) {
     stopTimer();
-    $("start-note").textContent = `No ${YEAR} orders found. Sign in to the shop in Chrome first, or try the demo store.`;
+    // say exactly what went wrong with each shop, when we know
+    const problems = runReads.filter(isProblem);
+    $("start-note").textContent = problems.length
+      ? problems.map((r) => readNote(r, YEAR)).join(" ")
+      : `No ${YEAR} orders found. Sign in to the shop in Chrome first, or try the demo store.`;
     $("start-note").hidden = false;
     show("screen-start");
     return;
@@ -551,6 +582,7 @@ async function run(source: RunSource, load: () => Promise<Order[]>, allowCloud: 
   state.source = source;
   state.wrapped = undefined;
   state.sentToCloud = false;
+  state.reads = runReads;
   state.savedAt = new Date().toISOString();
   await persist();
   await showHome();
@@ -568,6 +600,7 @@ async function persist() {
     labels: [...state.labels.entries()],
     wrapped: state.wrapped,
     sentToCloud: state.sentToCloud,
+    reads: state.reads,
   });
 }
 
@@ -612,7 +645,7 @@ function line(dl: HTMLElement, label: string, value: string, strong = false) {
 
 const VIEWS = ["overview", "fees", "ask", "wrapped", "privacy"] as const;
 type View = (typeof VIEWS)[number];
-const VIEW_TITLES: Record<View, string> = { overview: "Your year", fees: "Fees on top", ask: "Ask your receipts", wrapped: "Your Wrapped", privacy: "What left this device" };
+const VIEW_TITLES: Record<View, string> = { overview: "Your statement", fees: "Fees on top", ask: "Ask your receipts", wrapped: "Your Wrapped", privacy: "What left this device" };
 function selectTab(name: View) {
   for (const t of VIEWS) {
     const nav = $(`tab-${t}`);
@@ -621,6 +654,8 @@ function selectTab(name: View) {
     $(`panel-${t}`).hidden = t !== name;
   }
   $("home-title").textContent = VIEW_TITLES[name];
+  // the month strip belongs to the statement and the fees receipt
+  $("months").hidden = !(name === "overview" || name === "fees");
   setMenu(false);
   window.scrollTo({ top: 0 });
 }
@@ -710,7 +745,7 @@ function slipLines(rows: { label: string; value: string; shop?: string }[], tota
 /** Item labels come back lower case ("airpods pro"); a sentence wants "Airpods Pro". */
 const titleCase = (s: string) => (s === s.toLowerCase() ? s.replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : s);
 
-const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_FULL = MONTHS;
 
 function monthSlip(values: number[], money: (n: number) => string, peak: number): HTMLElement {
   const box = h("div", "");
@@ -729,24 +764,38 @@ function monthSlip(values: number[], money: (n: number) => string, peak: number)
   return box;
 }
 
-function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType<typeof feeReport>) {
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+/** Money as printed on a bill: paise and cents kept when there are any (₹17.58, ₹200). */
+const exactMoney = (n: number, currency: Currency) =>
+  new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+
+/** The statement for a month or the year: sentences whose numbers print their breakdown. */
+function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType<typeof feeReport>, period: Period, yearFees: ReturnType<typeof feeReport>) {
   const m = (n: number) => formatMoney(n, summary.currency);
   const box = $("home-summary");
   box.replaceChildren();
+  const month = period.month;
+  const now = new Date();
+  const current = month !== undefined && period.year === now.getFullYear() && month === now.getMonth();
+  const monthsSoFar = period.year === now.getFullYear() ? now.getMonth() + 1 : 12;
 
-  // 1. What you spent, and on what
+  if (!summary.orderCount) {
+    sentence(box, [`No orders in ${periodName(period)}.`]);
+    return;
+  }
+
+  // 1. What was spent, and on what
+  const lead = month === undefined ? "You spent " : current ? `So far in ${MONTHS[month]}, you've spent ` : `In ${MONTHS[month]} you spent `;
   sentence(box, [
-    "You spent ",
-    {
-      text: m(summary.totalSpend),
-      slip: () => slipLines(summary.byCategory.slice(0, 6).map((c) => ({ label: `${CATEGORY_NAMES[c.category]}, ${c.orders} orders`, value: m(c.spend) }))),
-    },
+    lead,
+    { text: m(summary.totalSpend), slip: () => slipLines(summary.byCategory.slice(0, 6).map((c) => ({ label: `${CATEGORY_NAMES[c.category]}, ${c.orders} orders`, value: m(c.spend) }))) },
     " on ",
     {
-      text: `${summary.orderCount.toLocaleString()} orders`,
-      slip: () => slipLines(summary.topLabels.slice(0, 8).map((t) => ({ label: t.label, value: `×${t.count}` }))),
+      text: `${summary.orderCount.toLocaleString()} order${summary.orderCount === 1 ? "" : "s"}`,
+      slip: () => slipLines(summary.topLabels.slice(0, 6).map((t) => ({ label: t.label, value: `×${t.count}` }))),
     },
-    ` in ${YEAR}.`,
+    month === undefined ? ` in ${period.year}.` : ".",
   ]);
   box.append(h("p", "aside-note", "Tap an underlined number to print what's behind it."));
 
@@ -757,67 +806,79 @@ function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType
       {
         text: m(fees.total),
         accent: true,
-        slip: () =>
-          slipLines(
-            fees.lines.map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount), shop: l.shop })),
-            { label: "Total fees", value: m(fees.total) },
-          ),
+        slip: () => slipLines(fees.lines.map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount), shop: l.shop })), { label: "Total fees", value: m(fees.total) }),
       },
       ` in fees, ${(fees.share * 100).toFixed(1)}% of everything.`,
     ]);
 
-    // 3. Where they went, and when
-    const topShop = fees.byShop[0];
-    const monthsSoFar = new Date().getFullYear() === YEAR ? new Date().getMonth() + 1 : 12;
-    const months = fees.byMonth.slice(0, monthsSoFar);
-    const peak = months.indexOf(Math.max(...months));
-    sentence(box, [
-      "Most of it went to ",
-      {
-        text: topShop.shop,
-        shop: topShop.shop,
-        slip: () =>
-          slipLines(
-            fees.lines.filter((l) => l.shop === topShop.shop).map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount) })),
-            { label: `${topShop.shop} fees`, value: m(topShop.amount) },
-          ),
-      },
-      ", and fees peaked in ",
-      { text: MONTHS_FULL[peak], slip: () => monthSlip(months, m, peak) },
-      ".",
-    ]);
+    // 3. Against the month before (a month), or when the year's fees peaked (the year)
+    const months = yearFees.byMonth.slice(0, monthsSoFar);
+    const chart = (hi: number) => () => monthSlip(months, m, hi);
+    const prev = previousMonth(period);
+    if (month !== undefined && prev?.month !== undefined && yearFees.byMonth[prev.month] > 0) {
+      const diff = Math.round(fees.total - yearFees.byMonth[prev.month]);
+      const prevName = MONTHS[prev.month];
+      const notOver = current ? ", and the month isn't over" : "";
+      if (Math.abs(diff) < 1) sentence(box, ["That's about the same as ", { text: prevName, slip: chart(month) }, `${notOver}.`]);
+      else sentence(box, ["That's ", { text: `${m(Math.abs(diff))} ${diff > 0 ? "more" : "less"}`, accent: diff > 0, slip: chart(month) }, ` than ${prevName}${notOver}.`]);
+    }
+    const top = fees.byShop[0];
+    const shopSlip = () =>
+      slipLines(
+        fees.lines.filter((l) => l.shop === top.shop).map((l) => ({ label: `${l.label} ×${l.times}`, value: m(l.amount) })),
+        { label: `${top.shop} fees`, value: m(top.amount) },
+      );
+    if (month === undefined) {
+      const peak = months.indexOf(Math.max(...months));
+      sentence(box, ["Most of it went to ", { text: top.shop, shop: top.shop, slip: shopSlip }, ", and fees peaked in ", { text: MONTHS[peak], slip: chart(peak) }, "."]);
+    } else if (fees.byShop.length > 1) {
+      sentence(box, ["Most of it went to ", { text: top.shop, shop: top.shop, slip: shopSlip }, "."]);
+    }
+
+    // Fee creep: a flat fee that went up during the year, and what that has cost
+    const creep = feeCreep(state.orders.filter((o) => o.date.startsWith(String(period.year))))[0];
+    if (creep) {
+      const x = (n: number) => exactMoney(n, summary.currency);
+      const first = creep.levels[0];
+      const last = creep.levels[creep.levels.length - 1];
+      const up = last.amount > first.amount;
+      const when = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1];
+      const slip = () => {
+        const s = slipLines(
+          creep.levels.map((l) => ({ label: `${shortDate(l.from)} to ${shortDate(l.to)}, ${l.orders} orders`, value: x(l.amount) })),
+          up ? { label: `Paid above ${x(first.amount)}`, value: x(creep.extra) } : undefined,
+        );
+        s.append(h("p", "slip-note", "From your own orders: the same fee, order after order, until it changed."));
+        return s;
+      };
+      const name = `${creep.shop}'s ${creep.label}`;
+      if (month === undefined) {
+        const times = creep.levels.length - 1;
+        sentence(box, [
+          `${name} ${up ? "went up" : "came down"}${times > 1 ? ` ${times} times` : ""} this year, from ${x(first.amount)} to ${x(last.amount)} in ${when(last.from)}.`,
+          ...(up && creep.extra >= 1
+            ? [" On your orders since, that's ", { text: `${formatMoney(Math.round(creep.extra), summary.currency)} more`, accent: true, slip } as Token, "."]
+            : [" ", { text: "See when", slip } as Token, "."]),
+        ]);
+      } else {
+        const i = creep.levels.findIndex((l, k) => k > 0 && Number(l.from.slice(5, 7)) - 1 === month);
+        if (i > 0)
+          sentence(box, [
+            `${name} ${creep.levels[i].amount > creep.levels[i - 1].amount ? "went up" : "came down"} this month, from `,
+            { text: x(creep.levels[i - 1].amount), slip },
+            ` to ${x(creep.levels[i].amount)}.`,
+          ]);
+      }
+    }
   } else {
-    sentence(box, ["Your shops' order lists showed no fees on top. Food and grocery apps do."]);
+    sentence(box, ["No fees on top were printed on these orders. Food and grocery apps print them; most shops don't."]);
   }
 
   // 4. The biggest buy
   sentence(box, ["Your biggest buy was ", { text: titleCase(summary.biggestOrder.label) }, ` at ${m(summary.biggestOrder.total)}.`]);
 
-  // 5. Would a membership have paid off?
-  if (fees.total > 0) {
-    const monthsSoFar = new Date().getFullYear() === YEAR ? new Date().getMonth() + 1 : 12;
-    const offer = breakEvens(fees, monthsSoFar)[0];
-    if (offer)
-      sentence(box, [
-        "A ",
-        {
-          text: offer.name,
-          shop: offer.shop,
-          slip: () => {
-            const s = slipLines([
-              { label: `Fees it waives, so far`, value: m(offer.paid) },
-              { label: "Orders they were on", value: String(offer.times) },
-            ], { label: "Worth it under, per year", value: m(offer.perYear) });
-            s.append(h("p", "slip-note", "Prices change, so check the app."));
-            return s;
-          },
-        },
-        ` ${/membership|pass|plus/i.test(offer.name) ? "" : "membership "}would have paid for itself at anything under ${m(offer.perYear)} a year.`,
-      ]);
-  }
-
-  // 6. What would ever leave
-  if (state.payload) {
+  // 5. What would ever leave: the Wrapped is for the year
+  if (month === undefined && state.payload) {
     const n = countFacts(state.payload);
     sentence(box, [
       "Only ",
@@ -841,15 +902,277 @@ function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType
   }
 }
 
+/** Ways to pay less: one sentence per fee, biggest first, each amount printing the orders it was on. */
+function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period: Period, currency: Currency) {
+  const box = $("ways");
+  box.replaceChildren();
+  const m = (n: number) => formatMoney(n, currency);
+  const all = levers(orders, m);
+  const now = new Date();
+  const monthsSoFar = period.year === now.getFullYear() ? now.getMonth() + 1 : 12;
+  const offer = period.month === undefined ? breakEvens(fees, monthsSoFar)[0] : undefined;
+  box.hidden = !all.length && !offer;
+  if (box.hidden) return;
+  box.append(h("p", "ways-head", "Ways to pay less"));
+  // the four biggest; the smaller ones one tap away
+  const add = (l: Lever) => sentence(box, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, m) }, l.text], "st sm");
+  all.slice(0, 4).forEach(add);
+  const rest = all.slice(4);
+  if (rest.length) {
+    const more = h("button", "text-btn ways-more", `${rest.length} smaller fee${rest.length === 1 ? "" : "s"}`);
+    more.type = "button";
+    more.addEventListener("click", () => {
+      const at = more.nextSibling;
+      more.remove();
+      const tmp = h("div", "");
+      rest.forEach((l) => sentence(tmp, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, m) }, l.text], "st sm"));
+      box.insertBefore(tmp, at);
+      tmp.replaceWith(...tmp.childNodes);
+    });
+    box.append(more);
+  }
+  if (offer)
+    sentence(
+      box,
+      [
+        "A ",
+        {
+          text: offer.name,
+          shop: offer.shop,
+          slip: () => {
+            const s = slipLines([
+              { label: "Fees it waives, so far", value: m(offer.paid) },
+              { label: "Orders they were on", value: String(offer.times) },
+            ], { label: "Worth it under, per year", value: m(offer.perYear) });
+            s.append(h("p", "slip-note", "Prices change, so check the app."));
+            return s;
+          },
+        },
+        ` ${/membership|pass|plus|\+/i.test(offer.name) ? "" : "membership "}would have paid for itself at anything under ${m(offer.perYear)} a year.`,
+      ],
+      "st sm",
+    );
+}
+
+const VERSION: string = (globalThis as { chrome?: { runtime?: { getManifest?: () => { version: string } } } }).chrome?.runtime?.getManifest?.().version ?? "web";
+const CHROME_VERSION = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? "unknown";
+
+/** Where the numbers came from: each shop that was read and, plainly, any that couldn't be. */
+function renderReads() {
+  const box = $("reads");
+  box.replaceChildren();
+  const reads = state.reads ?? [];
+  box.hidden = state.source?.kind !== "shops" || !reads.length;
+  if (box.hidden) return;
+  box.append(h("p", "ways-head", "Read from"));
+  const good = reads.filter((r) => !isProblem(r));
+  if (good.length) {
+    const parts: (string | Token)[] = [];
+    good.forEach((r, i) => {
+      if (i > 0) parts.push(i === good.length - 1 ? " and " : ", ");
+      parts.push({ text: r.label, shop: r.label, slip: () => readSlip(r) });
+    });
+    parts.push(", on this laptop.");
+    sentence(box, parts, "st sm");
+  }
+  for (const r of reads.filter(isProblem)) {
+    const why = r.status === "signin" ? " wasn't read, because you weren't signed in." : r.status === "needs_nano" ? " wasn't read: it needs Gemini Nano." : " couldn't be read.";
+    sentence(box, [{ text: r.label, shop: r.label, accent: true, slip: () => readSlip(r) }, why], "st sm");
+  }
+}
+
+function readSlip(r: ShopRead): HTMLElement {
+  const s = h("div", "");
+  if (!isProblem(r)) {
+    const dl = h("dl", "payload");
+    line(dl, `Orders in ${YEAR}`, r.orders.toLocaleString());
+    line(dl, "With fees printed", r.withFees.toLocaleString());
+    s.append(dl);
+  }
+  s.append(h("p", "slip-note", readNote(r, YEAR)));
+  if (isProblem(r)) {
+    const row = h("div", "slip-actions");
+    const again = h("button", "print small", "READ AGAIN");
+    again.type = "button";
+    again.addEventListener("click", () => $("read-again").click());
+    row.append(again);
+    if (r.status === "changed" || r.status === "failed") {
+      const a = h("a", "text-btn", "Report it");
+      a.href = reportUrl(r, VERSION, CHROME_VERSION);
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = "Opens a GitHub issue with the shop's name and the versions. Nothing about your orders.";
+      row.append(a);
+    }
+    s.append(row);
+  }
+  return s;
+}
+
+function leverSlip(l: Lever, m: (n: number) => string): HTMLElement {
+  const shown = l.orders.slice(0, 10);
+  const s = slipLines(
+    shown.map((o) => ({ label: `${shortDate(o.date)}, ${o.place}`, value: m(o.amount) })),
+    { label: `${l.times} order${l.times === 1 ? "" : "s"}`, value: m(l.amount) },
+  );
+  if (l.orders.length > shown.length) s.append(h("p", "slip-note", `And ${l.orders.length - shown.length} more.`));
+  return s;
+}
+
+/** The month strip: one bar per month (its fees), tap to see that month; the year at the end. */
+function renderMonths(yearFees: ReturnType<typeof feeReport>, period: Period, currency: Currency) {
+  const nav = $("months");
+  nav.replaceChildren();
+  const now = new Date();
+  const last = period.year === now.getFullYear() ? now.getMonth() : 11;
+  const active = new Set(activeMonths(state.orders, period.year));
+  const top = Math.max(...yearFees.byMonth, 1);
+  for (let i = 0; i <= last; i++) {
+    const b = h("button", "mo");
+    b.type = "button";
+    b.disabled = !active.has(i);
+    b.setAttribute("aria-pressed", String(period.month === i));
+    b.setAttribute("aria-label", `${MONTHS[i]}: ${formatMoney(yearFees.byMonth[i], currency)} in fees`);
+    const bar = h("span", "mo-bar");
+    const fill = h("i", "");
+    fill.style.height = `${active.has(i) ? Math.max(6, (yearFees.byMonth[i] / top) * 100) : 0}%`;
+    bar.append(fill);
+    b.append(bar, h("span", "mo-name", MONTHS[i].slice(0, 3)));
+    b.addEventListener("click", () => setPeriod({ year: period.year, month: i }));
+    nav.append(b);
+  }
+  const y = h("button", "mo mo-year", "Year");
+  y.type = "button";
+  y.setAttribute("aria-pressed", String(period.month === undefined));
+  y.setAttribute("aria-label", `All of ${period.year}`);
+  y.addEventListener("click", () => setPeriod({ year: period.year }));
+  nav.append(y);
+  centreMonth();
+}
+
+/** On a narrow screen the strip scrolls; keep the chosen month in view (once it is on screen). */
+function centreMonth() {
+  const nav = $("months");
+  const chosen = nav.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (chosen) nav.scrollLeft = chosen.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + chosen.offsetWidth / 2;
+}
+
+// ---------- export: a CSV, or a printed statement to save as PDF ----------
+
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+const periodSlug = (p: Period) => (p.month === undefined ? `${p.year}` : `${p.year}-${String(p.month + 1).padStart(2, "0")}`);
+
+$("export-csv").addEventListener("click", () => {
+  const p = state.period ?? { year: YEAR };
+  download(`receipts-${periodSlug(p)}.csv`, ordersCsv(periodOrders(state.orders, p)), "text/csv;charset=utf-8");
+});
+
+$("export-pdf").addEventListener("click", () => {
+  buildPrintSheet(state.period ?? { year: YEAR });
+  window.print();
+});
+
+/** A plain, black-and-white statement for the chosen month, laid out for paper. */
+function buildPrintSheet(p: Period) {
+  const orders = periodOrders(state.orders, p);
+  const rows = exportRows(orders).filter((r) => r.status === "delivered");
+  const currency: Currency = state.orders[0]?.currency ?? "INR";
+  const m = (n: number) => formatMoney(n, currency);
+  const exact = (n: number) =>
+    new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n);
+  const fees = feeReport(orders, p.year);
+  const sum = (k: "itemTotal" | "fees" | "total") => Math.round(rows.reduce((n, r) => n + r[k], 0) * 100) / 100;
+
+  let sheet = document.getElementById("print-sheet");
+  if (!sheet) {
+    sheet = h("section", "print-sheet");
+    sheet.id = "print-sheet";
+    document.body.append(sheet);
+  }
+  sheet.replaceChildren();
+  const made = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  sheet.append(
+    h("p", "ps-brand", "RECEIPTS"),
+    h("h1", "ps-title", `Statement for ${p.month === undefined ? `the whole of ${p.year}` : periodName(p)}`),
+    h("p", "ps-meta", `Read from ${state.source?.label ?? "your shops"}, on this laptop. Made on ${made}.`),
+  );
+
+  const totals = h("dl", "payload ps-totals");
+  line(totals, "Orders", rows.length.toLocaleString());
+  line(totals, "Items total", exact(sum("itemTotal")));
+  line(totals, "Fees on top", exact(sum("fees")));
+  line(totals, "Total paid", exact(sum("total")), true);
+  sheet.append(totals);
+
+  if (fees.lines.length) {
+    sheet.append(h("p", "ps-head", "Fees by kind"));
+    const byKind = h("dl", "payload");
+    for (const l of fees.lines) line(byKind, `${l.shop} ${l.label} ×${l.times}`, m(l.amount));
+    sheet.append(byKind);
+  }
+
+  sheet.append(h("p", "ps-head", "Orders"));
+  const table = h("table", "ps-table");
+  const head = h("tr", "");
+  for (const t of ["Date", "App", "Restaurant or store", "Items total", "Fees", "Total paid"]) head.append(h("th", "", t));
+  table.append(head);
+  for (const r of rows) {
+    const tr = h("tr", "");
+    const d = new Date(`${r.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    for (const [t, num] of [[d, false], [r.shop, false], [r.place || r.items.slice(0, 40), false], [exact(r.itemTotal), true], [r.fees ? exact(r.fees) : "", true], [exact(r.total), true]] as [string, boolean][])
+      tr.append(h("td", num ? "num" : "", t));
+    table.append(tr);
+  }
+  const foot = h("tr", "ps-sum");
+  for (const [t, num] of [["Total", false], ["", false], ["", false], [exact(sum("itemTotal")), true], [exact(sum("fees")), true], [exact(sum("total")), true]] as [string, boolean][])
+    foot.append(h("td", num ? "num" : "", t));
+  table.append(foot);
+  sheet.append(table);
+  sheet.append(h("p", "ps-note", "Amounts are as printed on each order. A fee counts only where the shop printed it. Cancelled and refunded orders are left out."));
+}
+
+function setPeriod(p: Period) {
+  state.period = p;
+  renderPeriod();
+}
+
+/** Everything that changes with the month: the strip, the statement, ways to pay less, the fees tab. */
+function renderPeriod() {
+  const p = state.period ?? { year: YEAR };
+  const orders = periodOrders(state.orders, p);
+  const summary = summarize(orders, state.labels, p.year);
+  const fees = feeReport(orders, p.year);
+  const yearFees = feeReport(state.orders, p.year);
+  const currency: Currency = state.orders[0]?.currency ?? summary.currency;
+  $("home-eyebrow").textContent = `${p.month === undefined ? `The whole of ${p.year}` : periodName(p)}, read from ${state.source?.label ?? "your shops"}`;
+  $("nav-fees").textContent = fees.total > 0 ? formatMoney(fees.total, currency) : "";
+  renderMonths(yearFees, p, currency);
+  const what = p.month === undefined ? String(p.year) : MONTHS[p.month];
+  $("export-csv").textContent = `${what} as a spreadsheet (CSV)`;
+  $("export-pdf").textContent = `Print ${what}, or save it as a PDF`;
+  $("export-note").textContent = "For claiming meals back from work, or your own records. Made on this laptop.";
+  renderStatement(summary, fees, p, yearFees);
+  renderWays(orders, fees, p, currency);
+  renderFees(fees, currency, p);
+}
+
 async function showHome() {
   const summary = summarize(state.orders, state.labels, YEAR);
   const payload = toCloudPayload(summary);
   state.payload = payload;
   const fees = feeReport(state.orders, YEAR);
 
-  $("home-eyebrow").textContent = `${YEAR}, read from ${state.source?.label ?? "your shops"}`;
   $("source-label").textContent = state.source?.label ?? "";
-  $("nav-fees").textContent = fees.total > 0 ? formatMoney(fees.total, summary.currency) : "";
 
   // Wrapped tab: review first, cards once made
   renderReview(summary.orderCount, summary.itemCount, payload);
@@ -859,9 +1182,17 @@ async function showHome() {
     $("wrapped").hidden = true;
   }
 
-  renderFees(fees, summary.currency);
   setUpAsk(summary.topLabels[0]?.label, summary.busiestMonth.month, summary.lateNightShare !== undefined, fees.total > 0);
-  renderStatement(summary, fees);
+
+  // Open on this month, like a statement
+  state.period = defaultPeriod(state.orders, YEAR);
+  renderPeriod();
+  renderReads();
+
+  // A year read from real shops goes out of date; say so, and offer to read the new orders.
+  const days = state.savedAt ? Math.floor((Date.now() - Date.parse(state.savedAt)) / 86_400_000) : 0;
+  $("stale").hidden = !(state.source?.kind === "shops" && IN_EXTENSION && days >= 7);
+  $("stale-text").textContent = `Last read ${days} days ago.`;
 
   const when = state.savedAt ? new Date(state.savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   $("saved-note").textContent = `Saved in this browser only${when ? `, ${when}` : ""}.`;
@@ -869,6 +1200,7 @@ async function showHome() {
   $("back-home").hidden = false;
   selectTab("overview");
   show("screen-home");
+  centreMonth();
 }
 
 function renderReview(orderCount: number, itemCount: number, payload: CloudPayload) {
@@ -888,7 +1220,7 @@ function renderReview(orderCount: number, itemCount: number, payload: CloudPaylo
   $("send-error").hidden = true;
 }
 
-function renderFees(report: ReturnType<typeof feeReport>, currency: Currency) {
+function renderFees(report: ReturnType<typeof feeReport>, currency: Currency, period: Period) {
   const box = $("fees-receipt");
   box.replaceChildren();
   const m = (n: number) => formatMoney(n, currency);
@@ -901,13 +1233,13 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency) {
   const lead = $("fees-lead");
   lead.replaceChildren();
   if (report.total <= 0) {
-    sentence(lead, ["No fees on top were printed on these orders."]);
+    sentence(lead, [`No fees on top were printed on your ${period.month === undefined ? "" : `${MONTHS[period.month]} `}orders.`]);
     p("Amazon and Flipkart order lists don't show fees. Swiggy, BookMyShow and food or grocery apps do, so read one of those to see what you paid on top.", "note");
     return;
   }
   const n = report.ordersWithFees;
   sentence(lead, [
-    "You paid ",
+    period.month === undefined ? "You paid " : `In ${MONTHS[period.month]} you paid `,
     { text: m(report.total), accent: true },
     ` on top of what you bought, across ${n.toLocaleString()} order${n === 1 ? "" : "s"}. That is ${(report.share * 100).toFixed(1)}% of everything you spent.`,
   ]);
@@ -936,6 +1268,12 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency) {
   if (report.largest) {
     const d = new Date(`${report.largest.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     p(`Largest single fee: ${report.largest.shop} ${report.largest.label}, ${m(report.largest.amount)} on ${d}.`, "small-note");
+  }
+
+  // The year view adds fees by month and the membership break-even; a month needs neither.
+  if (period.month !== undefined) {
+    p("Fees added late at checkout are what India's consumer regulator calls drip pricing. A fee counts here only if it is printed on that order.", "small-note");
+    return;
   }
 
   // Fees by month, as printed bars.
@@ -1159,6 +1497,7 @@ $("read-again").addEventListener("click", () => {
 });
 
 $("change-shops").addEventListener("click", () => show("screen-start"));
+$("stale-read").addEventListener("click", () => $("read-again").click());
 
 let forgetArmed = false;
 $("forget").addEventListener("click", async () => {
@@ -1229,6 +1568,7 @@ void loadYear().then(async (saved) => {
   state.source = saved.source;
   state.wrapped = saved.wrapped;
   state.sentToCloud = saved.sentToCloud;
+  state.reads = saved.reads;
   state.savedAt = saved.savedAt;
   await showHome();
 });

@@ -1,0 +1,19 @@
+{
+  "name": "receipts-functions",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "copy-spec": "node -e \"require('fs').copyFileSync('../src/lib/wrapspec.ts','src/wrapspec.ts')\"",
+    "build": "npm run copy-spec && tsc",
+    "deploy": "npm run build && firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}

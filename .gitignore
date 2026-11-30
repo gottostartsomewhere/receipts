@@ -20,3 +20,6 @@ promo/vo/tts/
 promo/vo/real/
 promo/vo/take/
 promo/vo/timing.js
+functions/node_modules/
+functions/lib/
+functions/src/wrapspec.ts

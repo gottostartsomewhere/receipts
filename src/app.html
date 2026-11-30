@@ -81,7 +81,7 @@
           <header class="topbar">
             <p class="tb-brand"><img src="/icons/icon32.png" alt="" /><span>RECEIPTS</span></p>
             <nav class="tabs" aria-label="Your year">
-              <button type="button" class="tab" id="tab-overview" data-view="overview">Year</button>
+              <button type="button" class="tab" id="tab-overview" data-view="overview">Statement</button>
               <button type="button" class="tab" id="tab-fees" data-view="fees">Fees <b class="tab-badge" id="nav-fees"></b></button>
               <button type="button" class="tab" id="tab-ask" data-view="ask">Ask</button>
               <button type="button" class="tab" id="tab-wrapped" data-view="wrapped">Wrapped</button>
@@ -99,12 +99,24 @@
           </header>
 
           <article class="sheet">
+            <p class="stale" id="stale" hidden><span id="stale-text"></span><button type="button" class="text-btn" id="stale-read">Read the new orders</button></p>
             <p class="eyebrow" id="home-eyebrow"></p>
-            <h1 class="visually-hidden" id="home-title">Your year</h1>
+            <h1 class="visually-hidden" id="home-title">Your statement</h1>
+            <nav class="months" id="months" aria-label="Choose a month"></nav>
 
-            <!-- Year: the statement -->
+            <!-- The statement, for a month or the year -->
             <div class="view" id="panel-overview">
               <div class="statement" id="home-summary"></div>
+              <div class="statement ways" id="ways" hidden></div>
+              <div class="statement ways reads" id="reads" hidden></div>
+              <div class="exports" id="exports">
+                <p class="ways-head">Export</p>
+                <div class="export-row">
+                  <button type="button" class="text-btn" id="export-csv">Spreadsheet (CSV)</button>
+                  <button type="button" class="text-btn" id="export-pdf">Print or save as PDF</button>
+                </div>
+                <p class="aside-note" id="export-note"></p>
+              </div>
             </div>
 
             <!-- Fees -->

@@ -1,6 +1,7 @@
 // Where a finished year is kept: the extension's own local storage (or localStorage on the
 // web demo). It never leaves this browser, and "Forget this year" deletes it.
 
+import type { ShopRead } from "./coverage";
 import type { ItemLabel, Order } from "./types";
 import type { Wrapped } from "./wrapped";
 
@@ -25,6 +26,8 @@ export interface SavedYear {
   wrapped?: Wrapped;
   /** Whether the Wrapped was written by the cloud (so the facts were sent). */
   sentToCloud?: boolean;
+  /** What was read from each shop, and what couldn't be. */
+  reads?: ShopRead[];
 }
 
 const KEY = "year:v1";

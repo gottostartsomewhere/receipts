@@ -3,7 +3,7 @@ import { parseDishString, parseLooseDate, parseMoney, parseSqlTime, parseZomatoT
 import { readPage } from "./anypage";
 import { loadOrdersPage, type CatalogShop } from "./catalog";
 import type { PageGrab } from "./pages";
-import { closeTab, navigateTab, NotSignedIn, openBackgroundTab, runInTab } from "./tab";
+import { closeTab, navigateTab, NotSignedIn, openBackgroundTab, PageChanged, runInTab } from "./tab";
 
 export interface StoreInfo {
   id: Exclude<StoreId, "sample" | "web">;
@@ -31,8 +31,12 @@ interface AmazonRow {
   text: string;
 }
 
-/** Reads the rendered "Your Orders" page. Never reads the "Ship to" / "Deliver to" field. */
-async function amazonPage(): Promise<AmazonRow[] | "signin"> {
+/**
+ * Reads the rendered "Your Orders" page. Never reads the "Ship to" / "Deliver to" field.
+ * Says "changed" when the page has no order cards and doesn't look like an empty year either,
+ * so a redesign at Amazon shows up as a problem instead of as "no orders".
+ */
+async function amazonPage(): Promise<AmazonRow[] | "signin" | "changed"> {
   if (/\/ap\/signin|\/ax\/claim/.test(location.pathname)) return "signin";
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const deadline = Date.now() + 12_000;
@@ -47,6 +51,11 @@ async function amazonPage(): Promise<AmazonRow[] | "signin"> {
   }
   await sleep(400);
   cards = [...document.querySelectorAll(".order-card.js-order-card")];
+  if (cards.length === 0) {
+    const emptyYear =
+      document.querySelector(".your-orders-content-container") || /\b0 orders\b|haven't placed any orders|no orders/i.test(document.body.innerText.slice(0, 20_000));
+    if (!emptyYear) return "changed";
+  }
   return cards.map((card) => {
     const row: AmazonRow = { orderNo: "", placed: "", total: "", titles: [], text: "" };
     for (const li of card.querySelectorAll(".order-header__header-list-item")) {
@@ -68,7 +77,7 @@ async function amazonPage(): Promise<AmazonRow[] | "signin"> {
   });
 }
 
-interface SwiggyRow {
+export interface SwiggyRow {
   id: string;
   time: string;
   total: number;
@@ -78,13 +87,22 @@ interface SwiggyRow {
   fees: { label: string; amount: number }[];
 }
 
-/** Pages through Swiggy's order history API from inside swiggy.com. Takes only these fields. */
-async function swiggyOrders(year: number): Promise<{ signedIn: boolean; rows: SwiggyRow[] }> {
+/**
+ * Pages through Swiggy's order history API from inside swiggy.com. Takes only these fields.
+ * `changed` means the answer wasn't the JSON Receipts knows, so Swiggy has changed something.
+ */
+export async function swiggyOrders(year: number): Promise<{ signedIn: boolean; rows: SwiggyRow[]; changed?: boolean }> {
   const rows: SwiggyRow[] = [];
   let cursor = "";
   for (let page = 0; page < 80; page++) {
     const res = await fetch(`/dapi/order/all?order_id=${encodeURIComponent(cursor)}`, { credentials: "include" });
-    const json = await res.json();
+    let json: any;
+    try {
+      json = await res.json();
+    } catch {
+      return { signedIn: true, rows, changed: true };
+    }
+    if (!json || typeof json !== "object" || !("statusCode" in json || "data" in json)) return { signedIn: true, rows, changed: true };
     const orders: Record<string, unknown>[] = json?.data?.orders ?? [];
     if (json?.statusCode !== 0 && orders.length === 0) return { signedIn: page > 0, rows };
     if (orders.length === 0) break;
@@ -177,6 +195,10 @@ async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgre
       if (start > 0) await navigateTab(tabId, `${base}&startIndex=${start}`);
       const rows = await runInTab(tabId, amazonPage, []);
       if (rows === "signin") throw new NotSignedIn(store.label);
+      if (rows === "changed") {
+        if (start === 0) throw new PageChanged(store.label);
+        break; // a later page that won't load: keep what was read
+      }
       if (!rows || rows.length === 0) break;
       for (const row of rows) {
         const date = parseLooseDate(row.placed);
@@ -202,29 +224,36 @@ async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgre
   return [...orders.values()];
 }
 
+/** Swiggy's rows as orders. A row without a readable time is skipped rather than guessed. */
+export function swiggyRowsToOrders(rows: SwiggyRow[]): Order[] {
+  const orders: Order[] = [];
+  for (const r of rows) {
+    const t = parseSqlTime(r.time);
+    if (!t) continue;
+    orders.push({
+      id: `swiggy-${r.id}`,
+      store: "swiggy",
+      merchant: `${r.restaurant} (Swiggy)`,
+      date: t.date,
+      hour: t.hour,
+      total: r.total,
+      currency: "INR",
+      status: statusFrom(r.status),
+      items: r.items.filter((i) => i.name),
+      fees: r.fees,
+      knownCategory: "food_delivery",
+    });
+  }
+  return orders;
+}
+
 async function readSwiggy(store: StoreInfo, year: number, onProgress: ReadProgress): Promise<Order[]> {
   const tabId = await openBackgroundTab("https://www.swiggy.com/dapi/order/all?order_id=");
   try {
-    const { signedIn, rows } = await runInTab(tabId, swiggyOrders, [year]);
+    const { signedIn, rows, changed } = await runInTab(tabId, swiggyOrders, [year]);
+    if (changed && rows.length === 0) throw new PageChanged(store.label);
     if (!signedIn) throw new NotSignedIn(store.label);
-    const orders: Order[] = [];
-    for (const r of rows) {
-      const t = parseSqlTime(r.time);
-      if (!t) continue;
-      orders.push({
-        id: `swiggy-${r.id}`,
-        store: "swiggy",
-        merchant: `${r.restaurant} (Swiggy)`,
-        date: t.date,
-        hour: t.hour,
-        total: r.total,
-        currency: "INR",
-        status: statusFrom(r.status),
-        items: r.items.filter((i) => i.name),
-        fees: r.fees,
-        knownCategory: "food_delivery",
-      });
-    }
+    const orders = swiggyRowsToOrders(rows);
     onProgress(orders);
     return orders;
   } finally {

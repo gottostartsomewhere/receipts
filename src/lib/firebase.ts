@@ -45,9 +45,11 @@ export function getFirebase(): { app: FirebaseApp; ai: AI } {
     // The hosted web version proves itself with reCAPTCHA. MV3 extension pages cannot load
     // reCAPTCHA (remote scripts are forbidden), so the extension uses App Check's debug
     // provider with a token registered in the Firebase console.
+    // A keyless build (VITE_WRAP_URL, no debug token) never calls Gemini directly: Nano runs on
+    // the laptop and the Wrapped goes through Receipts' server, so App Check isn't started.
     if (env.VITE_RECAPTCHA_SITE_KEY) {
       initializeAppCheck(app, { provider: new ReCaptchaV3Provider(env.VITE_RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
-    } else {
+    } else if (env.VITE_APPCHECK_DEBUG_TOKEN || !WRAP_URL) {
       globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN || true;
       initializeAppCheck(app, {
         provider: new CustomProvider({
@@ -209,14 +211,18 @@ export function askModel(): GenerativeModel {
 
 // ---------- Wrapped (only the rounded summary facts) ----------
 
-export const WRAP_SYSTEM_PROMPT =
-  "You write a funny, warm 'year in shopping' recap, like a music-app Wrapped, from a handful of facts. " +
-  "Tease, never shame. No profanity. Keep every line short enough to fit on a phone story card. " +
-  "Use the person's currency, with its symbol (₹ or $). Do not invent numbers that are not in the facts, except for playful comparisons " +
-  "(for example what the total could have bought), which must be clearly approximate. " +
-  "If the facts include fees_rounded, the roast must say how much went on fees on top of what they bought, and be on their side about it. " +
-  "Write plainly, the way a friend texts: everyday words, no em dashes or en dashes, no ellipses, no exclamation marks, no middle dots. " +
-  "Use commas or full stops instead.";
+// The prompt lives in wrapspec.ts, shared with the server function.
+export { WRAP_SYSTEM_PROMPT } from "./wrapspec";
+import { WRAP_SYSTEM_PROMPT } from "./wrapspec";
+
+/**
+ * Where the Wrapped is written. With VITE_WRAP_URL set, the extension asks Receipts' own small
+ * server, which holds the Gemini key and accepts only the 14 facts; the published extension then
+ * carries no key at all. Without it, Firebase AI Logic is called directly (App Check debug token).
+ */
+export const WRAP_URL: string = env.VITE_WRAP_URL || "";
+/** Whether this build may call Gemini directly (cloud labelling opt-in, demo store without Nano). */
+export const cloudDirect = Boolean(env.VITE_APPCHECK_DEBUG_TOKEN || env.VITE_RECAPTCHA_SITE_KEY);
 
 const WRAP_SCHEMA = Schema.object({
   properties: {

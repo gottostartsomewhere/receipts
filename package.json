@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch --mode development",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build -c vite.content.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

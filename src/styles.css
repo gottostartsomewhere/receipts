@@ -164,6 +164,33 @@ body.is-home .main { display: block; padding: 0 24px 96px; }
 .aside-note { display: flex; align-items: center; gap: 8px; margin: -16px 0 34px; font-size: 13px; color: var(--ink-soft); }
 .aside-note .ico { color: var(--ink-faint); }
 
+/* the month strip: each month's fees as a bar; tap one to read that month */
+.months { display: flex; align-items: flex-end; gap: 4px; margin: -12px 0 36px; padding-bottom: 14px; border-bottom: 1px dotted var(--ink-faint); overflow-x: auto; scrollbar-width: none; }
+.mo { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 44px; padding: 6px 4px 4px; border: 0; background: none; color: var(--ink-soft); font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; transition: color 0.15s, background 0.15s; }
+.mo-bar { display: flex; align-items: flex-end; width: 18px; height: 40px; }
+.mo-bar i { display: block; width: 100%; background: var(--ink-faint); transition: background 0.15s; }
+.mo:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
+.mo:hover:not(:disabled) .mo-bar i { background: var(--ink-soft); }
+.mo[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.mo[aria-pressed="true"] .mo-bar i { background: var(--accent); }
+.mo:disabled { opacity: 0.35; cursor: default; }
+.mo-year { align-self: stretch; justify-content: flex-end; margin-left: auto; padding: 6px 12px 4px; border-left: 1px dotted var(--ink-faint); }
+
+/* ways to pay less: smaller sentences under the statement */
+.ways { margin-top: 18px; padding-top: 22px; border-top: 1.5px solid var(--ink); }
+.ways-head { margin: 0 0 20px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.st.sm { margin-bottom: 22px; font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -0.005em; }
+.ways .slip-slot:not(:empty) { margin: -8px 0 26px; }
+.ways-more { display: block; margin: -6px 0 26px; }
+.reads { border-top-width: 1px; border-top-style: dotted; border-top-color: var(--ink-faint); }
+.slip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
+.slip-actions .print.small { margin: 0; }
+.slip-actions .text-btn { font-family: var(--sans); font-size: 13px; text-transform: none; text-decoration: none; }
+
+/* a year read from real shops that has gone out of date */
+.stale { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -28px 0 26px; padding: 10px 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-soft); }
+.stale .text-btn { font-size: 14px; color: var(--ink); border-color: var(--ink); }
+
 /* ================= Buttons ================= */
 .print { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 0; background: var(--ink); color: var(--surface); font-family: var(--mono); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; transition: transform 0.1s, filter 0.15s; }
 .paper .print { color: var(--paper); }
@@ -372,6 +399,50 @@ body.is-home .main { display: block; padding: 0 24px 96px; }
 .stamp.device { color: var(--stamp-device); }
 .stamp.cloud { color: var(--stamp-cloud); }
 .stamp.rules { color: var(--ink-soft); }
+
+/* ================= Export ================= */
+.exports { margin-top: 18px; padding-top: 22px; border-top: 1px dotted var(--ink-faint); }
+.export-row { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-bottom: 12px; }
+.export-row .text-btn { font-size: 15px; color: var(--ink); border-color: var(--ink); }
+.exports .aside-note { margin: 0; }
+
+/* the printed statement: hidden on screen, the only thing on paper */
+.print-sheet { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; }
+  body > *:not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block; color: #000; font-family: var(--sans); font-size: 11pt; text-transform: none; }
+  .print-sheet .payload { font-family: var(--mono); font-size: 10pt; text-transform: uppercase; }
+  .print-sheet .payload dt, .print-sheet .payload dd { color: #000; }
+}
+.ps-brand { margin: 0; font-family: var(--mono); font-weight: 700; letter-spacing: 0.24em; }
+.ps-title { margin: 6px 0 2px; font-size: 20pt; font-weight: 600; letter-spacing: -0.01em; }
+.ps-meta { margin: 0 0 16px; color: #333; }
+.ps-totals { max-width: 360px; margin-bottom: 18px; }
+.print-sheet > .payload { max-width: 520px; }
+.ps-head { margin: 18px 0 6px; font-family: var(--mono); font-size: 9pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.ps-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.ps-table th { padding: 4px 6px; border-bottom: 1.5pt solid #000; font-family: var(--mono); font-size: 8pt; letter-spacing: 0.08em; text-align: left; text-transform: uppercase; }
+.ps-table td { padding: 3px 6px; border-bottom: 0.5pt dotted #888; vertical-align: top; }
+.ps-table .num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.ps-table th:nth-child(n + 4) { text-align: right; }
+.ps-table tr { break-inside: avoid; }
+.ps-sum td { border-top: 1.5pt solid #000; border-bottom: 0; font-weight: 700; }
+.ps-note { margin-top: 14px; font-size: 8.5pt; color: #333; }
+
+/* ================= Toolbar popup: a short slip ================= */
+body.pop { width: 320px; min-height: 0; margin: 0; background: var(--desk); }
+.pop-slip { margin: 10px; padding: 18px 18px 26px; background: var(--surface); font-family: var(--mono); font-size: 12px; text-transform: uppercase; -webkit-mask: var(--zz); mask: var(--zz); }
+.pop-brand { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-weight: 700; letter-spacing: 0.22em; }
+.pop-brand img { width: 18px; height: 18px; }
+.pop-head { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px dotted var(--ink-faint); color: var(--ink-soft); letter-spacing: 0.12em; }
+.pop-slip .payload .strong { margin-top: 0; padding-top: 3px; border-top: 0; }
+.pop-slip .payload .strong dd { color: var(--accent); font-size: 15px; }
+.pop-note { margin: 12px 0 0; font-family: var(--sans); font-size: 12px; text-transform: none; color: var(--ink-soft); }
+.pop-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; }
+.pop-actions .print { margin: 0; }
+.pop-actions .text-btn { font-family: var(--sans); font-size: 13px; text-transform: none; }
 
 /* ================= Small screens ================= */
 @media (max-width: 860px) {

@@ -207,12 +207,16 @@ export function sampleOrders(id: PersonaId, year: number, untilMonth = 11): Orde
     const items = Array.from({ length: dishCount }, () => ({ name: pick(r.dishes), qty: 1 + Math.floor(rand() * 2) }));
     const app = pick(p.foodApps);
     const food = between(r.price);
-    const fees = foodFees(p.currency, app, food, hour, rand).map((f) => ({ ...f, amount: money(f.amount) }));
+    // a platform fee is charged to the paisa; everything else in the sample is rounded
+    const fees = foodFees(p.currency, app, food, hour, rand).map((f) => ({ ...f, amount: f.label === "platform fee" ? f.amount : money(f.amount) }));
+    const date = day();
+    // Swiggy raised its platform fee from ₹14.99 to ₹17.58 on 24 March 2026, so the sample does too.
+    for (const f of fees) if (f.label === "platform fee" && app === "Swiggy" && date >= "2026-03-24") f.amount = 17.58;
     orders.push({
       id: `food-${i}`,
       store: "sample",
       merchant: `${r.name} (${app})`,
-      date: day(),
+      date,
       hour,
       total: money(food + fees.reduce((n, f) => n + f.amount, 0)),
       currency: p.currency,

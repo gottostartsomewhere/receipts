@@ -1,4 +1,5 @@
 import { CATEGORY_NAMES, type Category, type Currency, type ItemLabel, type Order } from "./types";
+import { cleanLabel } from "./wrapspec";
 
 export interface YearSummary {
   year: number;
@@ -168,11 +169,11 @@ export function toCloudPayload(s: YearSummary): CloudPayload {
     orders: s.orderCount,
     top_category: top ? CATEGORY_NAMES[top.category].toLowerCase() : "nothing",
     top_category_percent: top && s.totalSpend > 0 ? Math.round((top.spend / s.totalSpend) * 100) : 0,
-    favourite_item: fav?.label ?? "nothing",
+    favourite_item: cleanLabel(fav?.label ?? "", "nothing"),
     favourite_item_count: fav?.count ?? 0,
     busiest_month: s.busiestMonth.month,
     biggest_order_rounded: roundMoney(s.biggestOrder.total, s.currency),
-    biggest_order_item: s.biggestOrder.label || "something",
+    biggest_order_item: cleanLabel(s.biggestOrder.label),
   };
   if (s.lateNightShare !== undefined) payload.late_night_percent = Math.round(s.lateNightShare * 100);
   if (s.totalFees > 0) {
