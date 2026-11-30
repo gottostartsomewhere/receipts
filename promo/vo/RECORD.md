@@ -15,7 +15,7 @@ python promo/mix.py demo
 
 (or just tell Claude the file is there).
 
-Speak a little slower than you'd talk, and smile on the first and last lines.
+Speak at your normal, brisk talking pace, not slower: the 403 words need to fit in about 2:30 of talking (around 160 words a minute) for the demo to stay under 3 minutes. Line 10, the longest, should take about 12 seconds. Smile on the first and last lines.
 
 ## The lines
 

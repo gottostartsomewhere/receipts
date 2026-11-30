@@ -20,3 +20,7 @@ promo/vo/tts/
 promo/vo/real/
 promo/vo/take/
 promo/vo/timing.js
+promo/vo/*.mp3
+promo/vo/*.m4a
+promo/vo/*.wav
+promo/stills/

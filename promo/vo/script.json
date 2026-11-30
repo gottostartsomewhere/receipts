@@ -3,7 +3,7 @@
   { "id": "fees-list", "text": "Platform fees. Packing charges. Delivery, handling, small cart, even rain. Each one is a few rupees, so nobody adds them up." },
   { "id": "drip", "text": "India's consumer regulator has a name for it: drip pricing." },
   { "id": "shop", "text": "Here's an order page. The fees are printed right under each order, and Receipts reads pages like this." },
-  { "id": "tick", "text": "You tick the shops you use. Amazon, Swiggy, Flipkart, Blinkit, BookMyShow, and more in beta." },
+  { "id": "tick", "text": "You tick the shops you use. Amazon, Swiggy, Flipkart, Blinkit, BookMyShow, and more." },
   { "id": "any", "text": "Or open any shop's order history and click the Receipts icon." },
   { "id": "tabs", "text": "Each shop opens in a background tab with your own sign-in. Nothing is uploaded." },
   { "id": "nano", "text": "Now watch it read the demo store. This is Gemini Nano, the model built into Chrome, running on this laptop." },

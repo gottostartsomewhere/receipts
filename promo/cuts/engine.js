@@ -181,7 +181,7 @@
     }
     // shown only while the window is clear of the text column, where the badge sits
     const fast = speed >= 1.6 && camX >= TEXT_RIGHT - 1;
-    visible(badge, fast);
+    visible(badge, fast && !location.hash.includes("stills")); // still images (#stills) skip the speed badge
     if (fast) badge.textContent = `${Math.round(speed)}X SPEED`;
   });
 
@@ -279,7 +279,7 @@
   }
   UPS.push((t) => {
     const s = SUBS.find((x) => t >= x.t0 && t < x.t1 + 0.12);
-    visible(subBox, !!s);
+    visible(subBox, !!s && !location.hash.includes("stills")); // still images (#stills) leave subtitles out
     if (s && subText.textContent !== s.text) subText.textContent = s.text;
   });
 

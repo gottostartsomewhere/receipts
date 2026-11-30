@@ -185,7 +185,9 @@
 
     const a2 = A("extract"), b2 = B("extract");
     shot(a2, b2, M.demo + 40, M.demo + 95);
-    callout(a2 + 0.8, b2, { x: 152, y: 400, w: 384, h: 300, t: M.demo + 60 }, "ORDERS, DATES, TOTALS, FEES", { pad: 6 }); // after the feed settles
+    // the box sits on the list as the film measured it, a little outside the text; no label (the caption says it)
+    const feed = R("feed");
+    callout(a2 + 2.2, b2, { x: feed.x - 4, y: feed.y - 4, w: feed.w + 8, h: 224, t: M.demo + 60 }, "", { pad: 6 }); // the orders only, once all six are in
     caption(a2 + 0.05, b2, ["EVERY ORDER,", "DATE, TOTAL", "AND FEE."], { kicker: "PULLED OFF THE PAGE" });
 
     // Grounding: each order checked against the page
