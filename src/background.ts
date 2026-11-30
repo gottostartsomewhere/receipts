@@ -7,9 +7,10 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (tab.id !== undefined && tab.url && /^https?:\/\//.test(tab.url)) {
     try {
       const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: grabPageText });
-      const got = res?.result as { title: string; text: string } | undefined;
+      const got = res?.result as ReturnType<typeof grabPageText> | undefined;
       if (got?.text?.trim() && looksLikeOrders(got.text, tab.url)) {
-        await addPage({ url: tab.url, host: new URL(tab.url).host.replace(/^www\./, ""), title: got.title, text: got.text, at: Date.now() });
+        const host = new URL(tab.url).host.replace(/^www\./, "");
+        await addPage({ url: tab.url, host, title: got.title, text: got.text, at: Date.now(), shape: got.shape, requests: got.requests });
       }
     } catch {
       // Some pages (the Chrome Web Store, PDFs) cannot be read by any extension. Just open Receipts.

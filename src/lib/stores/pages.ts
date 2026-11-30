@@ -7,6 +7,21 @@ export interface PageGrab {
   title: string;
   text: string;
   at: number;
+  /** The page's elements, for a redacted sample. Raw here, masked only when a sample is made. */
+  shape?: ShapeNode[];
+  /** Addresses of the data the page loaded (fetch and XHR), for a redacted sample. */
+  requests?: string[];
+}
+
+/** One element: depth, tag, classes, test id, link, aria label and its own text. */
+export interface ShapeNode {
+  d: number;
+  tag: string;
+  cls?: string;
+  tid?: string;
+  href?: string;
+  label?: string;
+  text?: string;
 }
 
 const KEY = "pages:v1";
@@ -48,7 +63,37 @@ export function looksLikeOrders(text: string, url: string): boolean {
 }
 
 /** Runs inside the shop page at the moment of the click. Self-contained. */
-export function grabPageText(): { title: string; text: string } {
+export function grabPageText(): { title: string; text: string; shape: ShapeNode[]; requests: string[] } {
   const root = (document.querySelector("main") as HTMLElement | null) ?? document.body;
-  return { title: document.title, text: root.innerText.replace(/\n{3,}/g, "\n\n").slice(0, 40_000) };
+  const text = root.innerText.replace(/\n{3,}/g, "\n\n").slice(0, 40_000);
+
+  // The page's structure: enough for a reader to find order rows and receipt links.
+  const shape: ShapeNode[] = [];
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "PATH", "IFRAME", "TEMPLATE", "LINK", "META"]);
+  const walk = (el: Element, d: number) => {
+    if (shape.length >= 2500 || SKIP.has(el.tagName.toUpperCase())) return;
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(" ").replace(/\s+/g, " ").trim();
+    const node: ShapeNode = { d, tag: el.tagName.toLowerCase() };
+    const cls = el.getAttribute("class");
+    if (cls) node.cls = cls.slice(0, 120);
+    const tid = el.getAttribute("data-testid") ?? el.getAttribute("data-test-id") ?? el.getAttribute("data-test");
+    if (tid) node.tid = tid.slice(0, 80);
+    const href = el.getAttribute("href");
+    if (href) node.href = href.slice(0, 200);
+    const label = el.getAttribute("aria-label");
+    if (label) node.label = label.slice(0, 120);
+    if (own) node.text = own.slice(0, 120);
+    shape.push(node);
+    for (const child of el.children) walk(child, d + 1);
+  };
+  walk(root, 0);
+
+  // Where the page fetched its data from (the orders list often comes from one JSON call).
+  const requests = performance
+    .getEntriesByType("resource")
+    .filter((e) => ["fetch", "xmlhttprequest"].includes((e as PerformanceResourceTiming).initiatorType))
+    .map((e) => e.name.slice(0, 300))
+    .slice(-150);
+
+  return { title: document.title, text, shape, requests };
 }
