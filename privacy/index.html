@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: Receipts</title>
+<meta name="description" content="What Receipts reads, where it is processed, what leaves your computer, and how to delete it.">
+<link rel="canonical" href="https://gottostartsomewhere.github.io/receipts/privacy/">
+<link rel="icon" href="../icon128.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<header class="top"><div class="top-in"><a class="logo" href="../"><img src="../icon128.png" alt="">RECEIPTS</a><nav><a href="../#guides">Guides</a><a href="./">Privacy</a><a class="btn sm" href="https://chromewebstore.google.com/detail/receipts-spending-calcula/hjdjokpenomjadikmdegkjhemcbmdmja">Add to Chrome</a></nav></div></header>
+<div class="wrap">
+  <main class="sheet">
+    <p class="eyebrow">Privacy policy</p>
+    <h1>Your order history stays on your computer<span class="red">.</span></h1>
+    <p class="updated">Last updated: 30 November 2026</p>
+    <p class="lead">This page says exactly what Receipts reads, where that data goes, and how to delete it.</p>
+
+    <h2>What Receipts reads</h2>
+    <ul>
+      <li><b>Order history from shops you choose.</b> When you tick a shop (for example Amazon.in or Swiggy) and press Read, Receipts opens that shop's order-history page in a background tab using your existing sign-in, reads the orders, and closes the tab. It reads order dates, totals, item names, order status and the fees listed on each order. It never reads delivery addresses.</li>
+      <li><b>A page you choose.</b> When you click the Receipts icon on a shop's order page, Receipts reads the text of that one page.</li>
+      <li><b>Your questions.</b> Text you type into "Ask your receipts".</li>
+    </ul>
+    <p>Receipts only asks Chrome for access to a shop's website when you tick that shop.</p>
+
+    <h2>Where it is processed</h2>
+    <p>Everything above is processed on your computer by Gemini Nano, the on-device model built into Chrome, through Firebase AI Logic. Totals, fees and your answers are calculated by code on your computer.</p>
+
+    <h2>What leaves your computer</h2>
+    <p>Only these, and only when the stated condition holds:</p>
+    <ol>
+      <li><b>Your Wrapped facts, when you press "Send these facts to Gemini".</b> 14 rounded numbers and short labels (for example total spent rounded to the nearest ₹100, your most-ordered item, your busiest month, fees on top rounded). You see the exact list before sending. No item list, dates, addresses, order numbers or exact amounts are sent. If you choose "Keep everything on this laptop", nothing is sent.</li>
+      <li><b>Item names, only if you opt in</b> on a computer without Gemini Nano. Never prices, dates or addresses.</li>
+      <li><b>The made-up demo store page</b>, only on a computer without Gemini Nano. It contains no personal data.</li>
+    </ol>
+    <p>These requests go to Google's Gemini models through Firebase AI Logic and are subject to Google's terms. Every request that leaves your computer is listed, with its exact contents, under "What left this device" inside Receipts.</p>
+
+    <h2>What is stored, and where</h2>
+    <ul>
+      <li>Your finished year (orders, item labels and your Wrapped) is saved in Chrome's storage for this extension, on your computer only, so Receipts can reopen it.</li>
+      <li>Pages you add with the icon are kept in session storage and are cleared when Chrome closes.</li>
+      <li>"Forget this year" deletes your saved year. Uninstalling Receipts deletes everything it stored.</li>
+    </ul>
+
+    <h2>Feedback pages</h2>
+    <ul>
+      <li><b>When you remove Receipts,</b> Chrome may open a one-question page (<a href="../bye/">this one</a>) asking why. Picking a reason sends only that reason to a Google Form. If you also type a comment and press Send, the comment is sent too. Nothing else is sent: nothing about your orders, no identifier, no cookies from Receipts.</li>
+      <li><b>"Suggest something"</b> opens a page (<a href="../suggest/">this one</a>) where you can suggest a shop or an idea. Only what you type there is sent, to the same Google Form. An email address is asked for only if you want a reply, and is optional.</li>
+      <li>Both are ordinary web pages. The extension sends nothing to them.</li>
+    </ul>
+
+    <h2>What Receipts does not do</h2>
+    <ul>
+      <li>No accounts, no analytics, no ads, no tracking. This website has no analytics either.</li>
+      <li>Your data is not sold, shared with third parties, or used for anything other than showing you your own year.</li>
+      <li>Your data is not used to determine creditworthiness or for lending.</li>
+    </ul>
+
+    <h2>Contact</h2>
+    <p>Questions or problems: <a href="../suggest/?topic=bug">tell me here</a>, or open an issue on <a href="https://github.com/gottostartsomewhere/receipts/issues">GitHub</a>.</p>
+  </main>
+</div>
+<footer class="foot"><div class="foot-in"><a class="logo" href="../"><img src="../icon128.png" alt="">RECEIPTS</a><nav><a href="../#guides">Guides</a><a href="../suggest/">Suggest something</a><a href="https://github.com/gottostartsomewhere/receipts">Code on GitHub</a></nav></div></footer>
+</body>
+</html>
