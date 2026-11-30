@@ -1,12 +1,23 @@
 # Receipts
 
-**Your year of shopping, wrapped. Your orders never leave your laptop.**
+**Every fee you paid on top, found on your laptop.**
 
-Receipts is a Chrome extension that reads your order history from the shops you use, works out what you actually bought with **Gemini Nano running on your laptop**, and turns your year into shareable Wrapped cards.
+Receipts is a Chrome extension that reads a year of your online orders and adds up every platform, delivery, packing, late night and handling fee you paid on top of what you bought. **Gemini Nano reads everything private on your laptop**, through Firebase AI Logic's on-device mode. The cloud only ever gets 14 rounded facts you approve, to write your year in review.
 
-The cloud only ever sees about a dozen rounded facts, and you see every one of them before anything is sent.
+> In the sample year: ₹10,203 in fees across 275 orders, 5.2% of everything spent.
 
-> 241 orders stayed on my laptop. 12 facts left it.
+- **Install:** [Receipts on the Chrome Web Store](https://chromewebstore.google.com/detail/receipts-spending-calcula/hjdjokpenomjadikmdegkjhemcbmdmja)
+- **Try it without any accounts:** pick a sample year (Chennai ₹ or Seattle $) or the bundled demo store on the start screen.
+- Built for #BuildHybridAI with Gemini Nano and Firebase AI Logic. Apache 2.0.
+
+**How the work is split**
+
+| On this laptop (Gemini Nano, `ONLY_ON_DEVICE`) | In the cloud (Gemini, `ONLY_IN_CLOUD`) |
+|---|---|
+| Reading order pages, every order checked against the page | Writing the Wrapped |
+| Labelling what you bought | From 14 rounded facts you see first |
+| Understanding your questions (the answer is counted by code) | Through Firebase AI Logic with App Check |
+| Constrained, streamed output: about 1.3 s an item on a 2022 laptop | A fallback model when one is busy |
 
 ## Why it matters: the fees you never see added up
 
@@ -33,7 +44,7 @@ Your order history says what you eat at 2am and where you live. Nobody should pa
 | Read orders off any shop's page | Gemini Nano, on device | `ONLY_ON_DEVICE`, no fallback | A whole order page is about as private as data gets. Every extracted order is checked against the page before it counts. |
 | Answer your questions | Gemini Nano turns words into a query; code counts the answer | `ONLY_ON_DEVICE` | The question is personal and the answer must be exact, so the model never does the maths. |
 | Add it all up: totals, favourites, late-night orders, busiest month | Plain code, on device | none | Arithmetic, no model needed. |
-| Decide what may leave | On device | none | A fixed list of ~12 facts. Money is rounded. No item list, dates, merchants or addresses. You review it first. |
+| Decide what may leave | On device | none | A fixed list of 14 facts. Money is rounded. No item list, dates, merchants or addresses. You review it first. |
 | Write the Wrapped: persona, roast, card lines | Gemini in the cloud | `ONLY_IN_CLOUD` | Funny writing needs a bigger model, and a short anonymous summary is safe to send. |
 | Draw the share cards | Canvas, on device | none | Images are made on your laptop. |
 
