@@ -109,6 +109,8 @@ export async function gmailThreadTexts(threads: string[]): Promise<{ thread: str
       if (!res.ok) continue;
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       out.push({ thread, text: textOf(doc.body).slice(0, 40_000) });
+      // gently: a person's pace, not a burst
+      await new Promise((r) => setTimeout(r, 200));
     } catch {
       /* one thread that won't load is skipped */
     }
