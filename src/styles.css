@@ -192,6 +192,20 @@ body.is-home .main { display: block; padding: 0 24px 96px; }
 /* a year read from real shops that has gone out of date */
 .stale { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -28px 0 26px; padding: 10px 14px; background: var(--surface-2); font-size: 14px; color: var(--ink-soft); }
 .stale .text-btn { font-size: 14px; color: var(--ink); border-color: var(--ink); }
+
+/* Memberships: a question, a price written in like on a form, then the verdict */
+.member { margin-bottom: 26px; }
+.member .st:last-of-type { margin-bottom: 8px; }
+.member-ask .text-btn, .member-foot .text-btn, .member-form .text-btn { font-size: 15px; color: var(--ink); border-color: var(--ink); }
+.member-ask .text-btn { margin-left: 10px; }
+.member-foot { margin: 0; }
+.member-form { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 12px; margin: 0 0 8px; font-size: 17px; }
+.member-form label { flex-basis: 100%; font-size: clamp(18px, 2vw, 21px); color: var(--ink); }
+.member-sign { font-family: var(--mono); font-size: 18px; color: var(--ink-soft); }
+.member-form input, .member-form select { padding: 6px 2px; border: 0; border-bottom: 1.5px dotted var(--ink-soft); background: transparent; color: var(--ink); font: 600 18px var(--mono); }
+.member-form input { width: 7.5em; }
+.member-form input:focus-visible, .member-form select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.member-form .aside-note { flex-basis: 100%; margin: 0; }
 .stale + .stale { margin-top: -18px; }
 
 /* ================= Buttons ================= */

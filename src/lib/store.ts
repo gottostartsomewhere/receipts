@@ -2,6 +2,7 @@
 // web demo). It never leaves this browser, and "Forget this year" deletes it.
 
 import type { ShopRead } from "./coverage";
+import type { MembershipChoice } from "./memberships";
 import type { ItemLabel, Order } from "./types";
 import type { Wrapped } from "./wrapped";
 
@@ -68,7 +69,36 @@ async function remove(key: string): Promise<void> {
 
 export const loadYear = () => get<SavedYear>(KEY);
 export const saveYear = (y: SavedYear) => set(KEY, y);
-export const forgetYear = () => remove(KEY);
+export const forgetYear = async () => {
+  await remove(KEY);
+  await remove(MEMBERS_KEY);
+};
+
+// ---------- memberships: what the person said, or what the shop's own page said ----------
+
+const MEMBERS_KEY = "memberships:v1";
+
+export const loadMemberships = async () => (await get<Record<string, MembershipChoice>>(MEMBERS_KEY)) ?? {};
+
+/** The person's answer always wins over what a page said. */
+export async function saveMembership(key: string, change: MembershipChoice): Promise<Record<string, MembershipChoice>> {
+  const all = await loadMemberships();
+  const was = all[key] ?? {};
+  const next: MembershipChoice = { ...was };
+  if (change.has !== undefined && (change.hasFrom === "typed" || was.hasFrom !== "typed")) {
+    next.has = change.has;
+    next.hasFrom = change.hasFrom;
+  }
+  if (change.price !== undefined && (change.priceFrom === "typed" || was.priceFrom !== "typed")) {
+    next.price = change.price;
+    next.per = change.per;
+    next.priceFrom = change.priceFrom;
+  }
+  if (change.renews !== undefined) next.renews = change.renews;
+  all[key] = next;
+  await set(MEMBERS_KEY, all);
+  return all;
+}
 
 export const loadTickedShops = async () => (await get<string[]>(SHOPS_KEY)) ?? [];
 export const saveTickedShops = (ids: string[]) => set(SHOPS_KEY, ids);

@@ -1,5 +1,7 @@
 import type { Order, Region, StoreId } from "../types";
-import { AMAZON_SITES, amazonFees, amazonOrderSummary, amazonSite } from "./amazon";
+import { MEMBERSHIPS, membershipKey } from "../memberships";
+import { saveMembership } from "../store";
+import { AMAZON_SITES, amazonFees, amazonOrderSummary, amazonSite, primePageLines, readPrimePage } from "./amazon";
 import { parseDishString, parseLooseDate, parseMoney, parseSqlTime, parseZomatoTime, statusFrom } from "./parse";
 import { readPage } from "./anypage";
 import { loadOrdersPage, type CatalogShop } from "./catalog";
@@ -259,9 +261,32 @@ async function readAmazon(store: StoreInfo, year: number, onProgress: ReadProgre
       if (summary?.found) {
         read += 1;
         order.fees = summary.fees;
+        if (summary.waived.length) order.waived = summary.waived;
       } else missed += 1;
       onProgress([...orders.values()], `Reading order summaries for fees, ${n + 1} of ${list.length}`);
       if (mode === "fetch") await new Promise((r) => setTimeout(r, 200));
+    }
+
+    // 3. The Prime page: member or not, the plan's price and when it renews. Only those lines
+    //    are kept, and anything the person typed in Receipts wins over them.
+    if (!signal?.aborted && orders.size > 0) {
+      try {
+        await navigateTab(tabId, `https://${site.host}/gp/primecentral`);
+        const lines = await runInTab(tabId, primePageLines, []);
+        if (lines && lines !== "signin") {
+          const page = readPrimePage(lines);
+          const prime = MEMBERSHIPS.find((m) => m.name === "Prime")!;
+          if (page.member !== undefined || page.price !== undefined) {
+            await saveMembership(membershipKey(prime, currency), {
+              ...(page.member !== undefined ? { has: page.member, hasFrom: "page" as const } : {}),
+              ...(page.price !== undefined ? { price: page.price, per: page.per, priceFrom: "page" as const } : {}),
+              ...(page.renews ? { renews: page.renews } : {}),
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("Receipts: could not read the Prime page", err);
+      }
     }
   } finally {
     await closeTab(tabId);

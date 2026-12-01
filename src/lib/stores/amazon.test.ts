@@ -16,7 +16,7 @@ describe("Amazon order summaries", () => {
       "Estimated tax to be collected:", "$3.68",
       "Grand Total:", "$49.66",
     ]);
-    expect(s).toEqual({ found: true, fees: [] });
+    expect(s).toEqual({ found: true, fees: [], waived: [{ label: "delivery fee", amount: 5.99 }] });
   });
 
   it("counts shipping that was paid", () => {
@@ -44,7 +44,7 @@ describe("Amazon order summaries", () => {
 
   it("treats an Amazon.in promotion that exactly cancels the shipping as free shipping", () => {
     const s = amazonFees(["Item(s) Subtotal:", "₹1,299.00", "Shipping:", "₹40.00", "Total:", "₹1,339.00", "Promotion Applied:", "-₹40.00", "Grand Total:", "₹1,299.00"]);
-    expect(s).toEqual({ found: true, fees: [] });
+    expect(s).toEqual({ found: true, fees: [], waived: [{ label: "delivery fee", amount: 40 }] });
   });
 
   it("keeps shipping when a promotion was for something else", () => {
@@ -86,7 +86,8 @@ describe("Amazon order summaries", () => {
       "Gift Card Amount:", "-$10.00",
       "Grand Total:", "$15.50",
     ]);
-    expect(s).toEqual({ found: true, fees: [] });
+    // shipping printed as $0.00: free, but the bill doesn't say what it would have cost
+    expect(s).toEqual({ found: true, fees: [], waived: [{ label: "delivery fee", amount: 0 }] });
   });
 
   it("says when the lines aren't an order summary", () => {

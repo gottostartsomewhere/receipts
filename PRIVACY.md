@@ -6,7 +6,8 @@ Receipts is built so that your order history stays on your computer. This page s
 
 ## What Receipts reads
 
-- **Order history from shops you choose.** When you tick a shop (for example Amazon.in or Swiggy) and press Read, Receipts opens that shop's order-history page in a background tab using your existing sign-in, reads the orders, and closes the tab. It reads order dates, totals, item names, order status and the fees listed on each order. It never reads delivery addresses. Amazon's order list doesn't show fees, so for Amazon, Receipts also opens each order's own page in that background tab and keeps only the money lines of its order summary (subtotal, shipping, fees, tax and total). It never keeps the payment method, the billing name or either address on that page.
+- **Order history from shops you choose.** When you tick a shop (for example Amazon.in or Swiggy) and press Read, Receipts opens that shop's order-history page in a background tab using your existing sign-in, reads the orders, and closes the tab. It reads order dates, totals, item names, order status and the fees listed on each order. It never reads delivery addresses. Amazon's order list doesn't show fees, so for Amazon, Receipts also opens each order's own page in that background tab and keeps only the money lines of its order summary (subtotal, shipping, fees, tax and total). It never keeps the payment method, the billing name or either address on that page. It also opens Amazon's Prime page and keeps only the lines about your plan: whether you're a member, its price and when it renews.
+- **Your answers about memberships.** If you tell Receipts which memberships you pay for and what they cost, that's saved in this browser only, and "Forget this year" deletes it.
 - **A page you choose.** When you click the Receipts icon on a shop's order page, Receipts reads the text of that one page.
 - **Your questions.** Text you type into "Ask your receipts".
 

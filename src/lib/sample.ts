@@ -33,6 +33,8 @@ interface Persona {
   restaurants: { name: string; dishes: string[]; price: [number, number] }[];
   shop: string;
   products: { name: string; price: [number, number] }[];
+  /** What the shop's bill adds and takes off, by basket size (no randomness, so the rest of the year stays put). */
+  shopBill?: (subtotal: number) => { fees: Fee[]; waived: Fee[] };
   foodOrders: number;
   shopOrders: number;
   extras?: ExtraShop[];
@@ -60,6 +62,19 @@ function instacartFees(subtotal: number, qty: number, rand: () => number): Fee[]
   if (rand() < 0.12) fees.push({ label: "heavy item fee", amount: 1.99 });
   if (rand() < 0.1) fees.push({ label: "priority delivery fee", amount: 2.99 });
   return fees;
+}
+
+// Amazon.in without Prime: delivery is charged under ₹499 and printed then taken off above it,
+// and the ₹5 marketplace fee is on every order (since June 2025).
+function amazonInBill(subtotal: number): { fees: Fee[]; waived: Fee[] } {
+  const fees: Fee[] = [{ label: "marketplace fee", amount: 5 }];
+  if (subtotal < 499) return { fees: [{ label: "delivery fee", amount: 40 }, ...fees], waived: [] };
+  return { fees, waived: [{ label: "delivery fee", amount: 40 }] };
+}
+
+// Amazon.com with Prime: shipping printed and then taken off ("FREE Shipping -$5.99").
+function amazonPrimeBill(): { fees: Fee[]; waived: Fee[] } {
+  return { fees: [], waived: [{ label: "delivery fee", amount: 5.99 }] };
 }
 
 // Ticket apps charge a convenience fee per ticket, plus GST on that fee.
@@ -99,6 +114,7 @@ const CHENNAI: Persona = {
     { name: "Wipro 9W LED Bulb (Pack of 4)", price: [399, 499] },
     { name: "Apple AirPods Pro (3rd generation)", price: [24900, 26900] },
   ],
+  shopBill: amazonInBill,
   foodOrders: 176,
   shopOrders: 41,
   extras: [
@@ -161,6 +177,7 @@ const SEATTLE: Persona = {
     { name: "Moleskine Classic Notebook, Large", price: [19, 24] },
     { name: "Philips Hue White A19 Bulbs (4 pack)", price: [44, 54] },
   ],
+  shopBill: amazonPrimeBill,
   foodOrders: 168,
   shopOrders: 37,
   extras: [
@@ -276,16 +293,22 @@ export function sampleOrders(id: PersonaId, year: number, untilMonth = 11): Orde
   for (let i = 0; i < p.shopOrders; i++) {
     const n = rand() < 0.75 ? 1 : 2;
     const products = i === Math.floor(p.shopOrders / 2) ? [splurge] : Array.from({ length: n }, () => pick(everyday));
+    // same order of random draws as before: the date, then the prices, then the status
+    const date = day();
+    const subtotal = money(products.reduce((sum, x) => sum + between(x.price), 0));
+    const bill = p.shopBill?.(subtotal);
     orders.push({
       id: `shop-${i}`,
       store: "sample",
       merchant: p.shop,
-      date: day(),
-      total: money(products.reduce((sum, x) => sum + between(x.price), 0)),
+      date,
+      total: money(subtotal + (bill?.fees ?? []).reduce((n, f) => n + f.amount, 0)),
       currency: p.currency,
       // The splurge always arrives, so the year keeps its biggest-buy story.
       status: rand() < 0.06 && !products.includes(splurge) ? "refunded" : "delivered",
       items: products.map((x) => ({ name: x.name, qty: 1 })),
+      ...(bill?.fees.length ? { fees: bill.fees } : {}),
+      ...(bill?.waived.length ? { waived: bill.waived } : {}),
     });
   }
   for (const x of p.extras ?? []) {

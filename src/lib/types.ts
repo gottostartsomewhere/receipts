@@ -97,6 +97,12 @@ export interface Order {
   items: OrderItem[];
   /** Charges on top of the items, when the shop shows them. Included in `total`. */
   fees?: Fee[];
+  /**
+   * Charges the bill printed and then took off, like "FREE Shipping -$5.99": what a membership
+   * or a big enough basket saved. Not in `fees` or `total`. An amount of 0 means the bill said
+   * it was free without printing what it would have cost.
+   */
+  waived?: Fee[];
   /** Food delivery apps are food by definition; other stores need Nano to label items. */
   knownCategory?: Category;
 }

@@ -1,13 +1,13 @@
 import { answerQuery, groundQuery, parseQueryLine, ruleQuery, type Query } from "./lib/ask";
 import { downloadCanvas, drawCard, type CardSpec } from "./lib/cards";
 import { feeReport } from "./lib/fees";
-import { breakEvens } from "./lib/memberships";
+import { breakEvens, MEMBERSHIPS, membershipKey, memberVerdict, type MembershipChoice, type MembershipOffer, type MemberVerdict } from "./lib/memberships";
 import { askModel, cloudDirect, firebaseConfigured, labelModel, nanoState, warmNano, type NanoState } from "./lib/firebase";
 import { privateCards, privateInsights } from "./lib/insights";
 import { labelItems, uniqueItemNames } from "./lib/labeler";
 import { getLedger, onLedgerChange, recordOnDevice, recordRead, type DeviceLedger } from "./lib/ledger";
 import { sampleOrders, type PersonaId } from "./lib/sample";
-import { forgetYear, loadTickedShops, loadYear, saveTickedShops, saveYear, type RunSource } from "./lib/store";
+import { forgetYear, loadMemberships, loadTickedShops, loadYear, saveMembership, saveTickedShops, saveYear, type RunSource } from "./lib/store";
 import { readPage } from "./lib/stores/anypage";
 import { amazonFees, amazonOrderSummary } from "./lib/stores/amazon";
 import { CATALOG, type CatalogShop } from "./lib/stores/catalog";
@@ -15,7 +15,7 @@ import { getPages, onPagesChange, removePage, type PageGrab } from "./lib/stores
 import { readCatalogShop, readStore, STORES, type StoreInfo } from "./lib/stores/readers";
 import { NotSignedIn, PageChanged } from "./lib/stores/tab";
 import { isProblem, readNote, reportUrl, shopRead, type ReadStatus, type ShopRead } from "./lib/coverage";
-import { countFacts, formatMoney, normalizeName, summarize, toCloudPayload, type CloudPayload } from "./lib/summary";
+import { countFacts, formatMoney, normalizeName, shopOf, summarize, toCloudPayload, type CloudPayload } from "./lib/summary";
 import { CATEGORY_NAMES, type Currency, type ItemLabel, type Order, type Region } from "./lib/types";
 import { localWrapped, writeWrapped, type Wrapped } from "./lib/wrapped";
 import { hydrateIcons, icon } from "./lib/icons";
@@ -57,7 +57,14 @@ const state: {
   abort?: AbortController;
   /** The currency the statement is in, when the person picked one. */
   currency?: Currency;
-} = { orders: [], labels: new Map() };
+  /** Membership answers, saved in this browser (for the person's own shops). */
+  memberships: Record<string, MembershipChoice>;
+  /** Membership answers on a sample year or the demo: kept for this visit only. */
+  memoryMemberships: Record<string, MembershipChoice>;
+  /** Memberships whose price is being changed. */
+  editingMembership: Set<string>;
+} = { orders: [], labels: new Map(), memberships: {}, memoryMemberships: {}, editingMembership: new Set() };
+void loadMemberships().then((all) => (state.memberships = all));
 
 /** The currency the year is shown in: the one picked, or the one most orders were paid in. */
 function viewCurrency(): Currency {
@@ -617,6 +624,8 @@ async function run(source: RunSource, load: () => Promise<Order[]>, allowCloud: 
   state.sentToCloud = false;
   state.reads = runReads;
   state.savedAt = new Date().toISOString();
+  // a shop's membership page may have been read along the way
+  state.memberships = await loadMemberships();
   await persist();
   await showHome();
 }
@@ -938,6 +947,180 @@ function renderStatement(summary: ReturnType<typeof summarize>, fees: ReturnType
 }
 
 /** Ways to pay less: one sentence per fee, biggest first, each amount printing the orders it was on. */
+// ---------- memberships: is the one you pay for paying for itself? ----------
+
+/** Answers about memberships. On a sample year or the demo they stay in memory, never saved. */
+function memberChoices(): Record<string, MembershipChoice> {
+  return state.source?.kind === "shops" ? state.memberships : state.memoryMemberships;
+}
+
+async function setChoice(key: string, change: MembershipChoice) {
+  if (state.source?.kind === "shops") state.memberships = await saveMembership(key, change);
+  else state.memoryMemberships = { ...state.memoryMemberships, [key]: { ...state.memoryMemberships[key], ...change } };
+  state.editingMembership.delete(key);
+  renderPeriod();
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+function askHas(plan: MembershipOffer, key: string): HTMLElement {
+  const p = h("p", "st sm member-ask");
+  p.append(`Do you pay for ${plan.name}? `);
+  for (const [label, has] of [["Yes", true], ["No", false]] as const) {
+    const b = h("button", "text-btn", label);
+    b.type = "button";
+    b.addEventListener("click", () => void setChoice(key, { has, hasFrom: "typed" }));
+    p.append(b, " ");
+  }
+  return p;
+}
+
+function priceForm(plan: MembershipOffer, key: string, c: MembershipChoice, currency: Currency): HTMLElement {
+  const form = h("form", "member-form");
+  const id = `price-${key.replace(/[^a-z0-9]/gi, "-")}`;
+  const label = h("label", "", `What does ${plan.name} cost you?`);
+  label.setAttribute("for", id);
+  const sign = h("span", "member-sign", formatMoney(0, currency).replace(/[\d.,\s]/g, ""));
+  const input = document.createElement("input");
+  input.id = id;
+  input.type = "number";
+  input.min = "0";
+  input.step = "0.01";
+  input.inputMode = "decimal";
+  input.required = true;
+  if (c.price !== undefined) input.value = String(c.price);
+  const per = document.createElement("select");
+  per.setAttribute("aria-label", "How often");
+  for (const [value, text] of [["year", "a year"], ["month", "a month"]]) {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = text;
+    per.append(o);
+  }
+  per.value = c.per ?? "year";
+  const save = h("button", "text-btn", "Save");
+  save.type = "submit";
+  const none = h("button", "text-btn", "I don't have it");
+  none.type = "button";
+  none.addEventListener("click", () => void setChoice(key, { has: false, hasFrom: "typed" }));
+  form.append(label, sign, input, per, save, none);
+  if (c.priceFrom === "page" && c.price !== undefined) form.append(h("p", "aside-note", `From your ${plan.name} page. Change it if you pay something else.`));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const price = Number(input.value);
+    if (!(price > 0)) return input.focus();
+    void setChoice(key, { has: true, hasFrom: "typed", price, per: per.value === "month" ? "month" : "year", priceFrom: "typed" });
+  });
+  return form;
+}
+
+function waivedSlip(orders: Order[], plan: MembershipOffer, v: MemberVerdict, m: (n: number) => string): HTMLElement {
+  const free = orders
+    .filter((o) => o.status === "delivered" && shopOf(o.merchant).toLowerCase() === plan.shop.toLowerCase() && (o.waived ?? []).some((w) => plan.covers.includes(w.label)))
+    .map((o) => ({ date: o.date, place: o.items[0]?.name ?? shopOf(o.merchant), amount: (o.waived ?? []).filter((w) => plan.covers.includes(w.label)).reduce((n, w) => n + w.amount, 0) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return leverSlip({ kind: "", shop: plan.shop, amount: v.waived, times: v.freeOrders, text: "", orders: free }, m);
+}
+
+/** A membership the person has: its price, what the bills say it saved, and the verdict. */
+function memberSentences(box: HTMLElement, plan: MembershipOffer, v: MemberVerdict, c: MembershipChoice, orders: Order[], currency: Currency, key: string) {
+  const m = (n: number) => formatMoney(n, currency);
+  const price = c.per === "month" ? `${m(c.price!)} a month` : `${m(v.yearlyPrice!)} a year`;
+  sentence(box, [{ text: plan.name, shop: plan.shop }, ` costs you ${price}.`], "st sm");
+  const where = plural(v.freeOrders, `${plan.shop} order`);
+  if (v.freeOrders === 0) sentence(box, [`None of your ${plan.shop} bills this year printed a free delivery, so there's nothing to set against it yet.`], "st sm");
+  else if (v.waived === 0) sentence(box, [`Your bills show free delivery on ${where}, but don't print what it would have cost, so Receipts can't say yet whether it pays for itself.`], "st sm");
+  else {
+    sentence(box, ["Your bills show ", { text: m(Math.round(v.waived)), slip: () => waivedSlip(orders, plan, v, m) }, ` of delivery taken off, on ${where}.`], "st sm");
+    const under = plan.freeWithoutOver?.[currency];
+    const pace: Token = { text: m(v.perYear), accent: v.verdict !== "doesnt" };
+    if (under !== undefined && v.credited === 0) {
+      sentence(box, [`All of those orders were ${m(under)} or more, which ship free without ${plan.name} too, so on delivery alone it hasn't saved you anything yet.`], "st sm");
+    } else {
+      if (under !== undefined && v.credited < v.waived)
+        sentence(box, [`${m(Math.round(v.credited))} of that was on orders under ${m(under)}, which only ship free with ${plan.name}.`], "st sm");
+      if (v.verdict === "pays") sentence(box, ["At that pace it saves ", pace, " a year, so on delivery alone it pays for itself."], "st sm");
+      else if (v.verdict === "doesnt") sentence(box, ["At that pace it saves ", pace, " a year, so on delivery alone it doesn't pay for itself."], "st sm");
+      else sentence(box, ["At that pace that's ", pace, " a year, more than it costs, though some of those orders might have shipped free anyway."], "st sm");
+    }
+  }
+  const still: string[] = [];
+  if (v.coveredStillPaid > 0) still.push(`${m(Math.round(v.coveredStillPaid))} in delivery on orders it didn't cover`);
+  if (v.otherFees > 0) still.push(`${m(Math.round(v.otherFees))} in other ${plan.shop} fees it doesn't touch`);
+  if (still.length) sentence(box, [`You still paid ${still.join(", and ")}.`], "st sm");
+  const after: (string | HTMLElement)[] = [];
+  if (c.renews) after.push(`It renews on ${new Date(`${c.renews}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. `);
+  const change = h("button", "text-btn", "Change");
+  change.type = "button";
+  change.addEventListener("click", () => {
+    state.editingMembership.add(key);
+    renderPeriod();
+  });
+  after.push(change);
+  const p = h("p", "aside-note member-foot");
+  p.append(...after);
+  box.append(p);
+}
+
+/** Memberships at the shops in these orders: the verdict for ones you have, the break-even for ones you don't. */
+function membershipBlocks(orders: Order[], fees: ReturnType<typeof feeReport>, monthsSoFar: number, currency: Currency): HTMLElement[] {
+  const m = (n: number) => formatMoney(n, currency);
+  const choices = memberChoices();
+  const shopsHere = new Set(orders.filter((o) => o.status === "delivered").map((o) => shopOf(o.merchant).toLowerCase()));
+  const offers = breakEvens(fees, monthsSoFar);
+  const out: HTMLElement[] = [];
+  let asked = false;
+  // the membership with the most money behind it first; one question at a time
+  const weight = (plan: MembershipOffer) => (offers.find((o) => o.name === plan.name)?.paid ?? 0) + memberVerdict(orders, plan, {}, monthsSoFar).waived;
+  const plans = MEMBERSHIPS.filter((p) => shopsHere.has(p.shop.toLowerCase())).sort((a, b) => weight(b) - weight(a));
+  for (const plan of plans) {
+    const key = membershipKey(plan, currency);
+    const c = choices[key] ?? {};
+    const offer = offers.find((o) => o.name === plan.name);
+    const v = memberVerdict(orders, plan, c, monthsSoFar);
+    const box = h("div", "member");
+    if (c.has === true) {
+      if (v.yearlyPrice === undefined || state.editingMembership.has(key)) box.append(priceForm(plan, key, c, currency));
+      else memberSentences(box, plan, v, c, orders, currency, key);
+    } else if (c.has === false) {
+      if (!offer) continue;
+      const parts: (string | Token)[] = [
+        /^[AEIOU]/i.test(plan.name) ? "An " : "A ",
+        {
+          text: plan.name,
+          shop: plan.shop,
+          slip: () => {
+            const s = slipLines([
+              { label: "Fees it waives, so far", value: m(offer.paid) },
+              { label: "Orders they were on", value: String(offer.times) },
+            ], { label: "Worth it under, per year", value: m(offer.perYear) });
+            s.append(h("p", "slip-note", "Prices change, so check the app."));
+            return s;
+          },
+        },
+        ` ${/membership|pass|plus|\+/i.test(plan.name) ? "" : "membership "}would have paid for itself at anything under ${m(offer.perYear)} a year`,
+      ];
+      const yearly = c.price === undefined ? undefined : c.per === "month" ? c.price * 12 : c.price;
+      if (yearly !== undefined && c.priceFrom === "page")
+        parts.push(`. It costs ${m(yearly)} a year now, so on delivery alone it ${offer.perYear >= yearly ? "would" : "wouldn't"} have.`);
+      else parts.push(".");
+      sentence(box, parts, "st sm");
+      const p = h("p", "aside-note member-foot");
+      const has = h("button", "text-btn", `I do have ${plan.name}`);
+      has.type = "button";
+      has.addEventListener("click", () => void setChoice(key, { has: true, hasFrom: "typed" }));
+      p.append(has);
+      box.append(p);
+    } else {
+      if (asked || (!offer && v.freeOrders === 0)) continue;
+      asked = true;
+      box.append(askHas(plan, key));
+    }
+    out.push(box);
+  }
+  return out;
+}
+
 function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period: Period, currency: Currency) {
   const box = $("ways");
   box.replaceChildren();
@@ -945,10 +1128,10 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
   const all = levers(orders, m);
   const now = new Date();
   const monthsSoFar = period.year === now.getFullYear() ? now.getMonth() + 1 : 12;
-  const offer = period.month === undefined ? breakEvens(fees, monthsSoFar)[0] : undefined;
-  box.hidden = !all.length && !offer;
+  const members = period.month === undefined ? membershipBlocks(orders, fees, monthsSoFar, currency) : [];
+  box.hidden = !all.length && !members.length;
   if (box.hidden) return;
-  box.append(h("p", "ways-head", "Ways to pay less"));
+  if (all.length) box.append(h("p", "ways-head", "Ways to pay less"));
   // the four biggest; the smaller ones one tap away
   const add = (l: Lever) => sentence(box, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, m) }, l.text], "st sm");
   all.slice(0, 4).forEach(add);
@@ -966,27 +1149,10 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
     });
     box.append(more);
   }
-  if (offer)
-    sentence(
-      box,
-      [
-        /^[AEIOU]/i.test(offer.name) ? "An " : "A ",
-        {
-          text: offer.name,
-          shop: offer.shop,
-          slip: () => {
-            const s = slipLines([
-              { label: "Fees it waives, so far", value: m(offer.paid) },
-              { label: "Orders they were on", value: String(offer.times) },
-            ], { label: "Worth it under, per year", value: m(offer.perYear) });
-            s.append(h("p", "slip-note", "Prices change, so check the app."));
-            return s;
-          },
-        },
-        ` ${/membership|pass|plus|\+/i.test(offer.name) ? "" : "membership "}would have paid for itself at anything under ${m(offer.perYear)} a year.`,
-      ],
-      "st sm",
-    );
+  if (members.length) {
+    box.append(h("p", "ways-head", "Memberships"));
+    box.append(...members);
+  }
 }
 
 const VERSION: string = (globalThis as { chrome?: { runtime?: { getManifest?: () => { version: string } } } }).chrome?.runtime?.getManifest?.().version ?? "web";
@@ -1368,7 +1534,8 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency, pe
   box.append(chart);
 
   // Would a membership have paid off? Shown as a break-even price, so no price is guessed.
-  const offers = breakEvens(report, monthsSoFar);
+  // memberships the person already has are on the statement, with their own verdict
+  const offers = breakEvens(report, monthsSoFar).filter((o) => memberChoices()[membershipKey(o, currency)]?.has !== true);
   if (offers.length) {
     p("WOULD A MEMBERSHIP HAVE PAID OFF?", "fees-head");
     const dl = document.createElement("dl");
@@ -1582,6 +1749,7 @@ $("forget").addEventListener("click", async () => {
   await forgetYear();
   state.orders = [];
   state.currency = undefined;
+  state.memberships = {};
   state.labels = new Map();
   state.wrapped = undefined;
   state.source = undefined;
