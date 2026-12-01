@@ -59,6 +59,42 @@ describe("parseBill", () => {
     expect(b.toPay).toBe(37.27);
   });
 
+  it("reads a store's checkout (the Shopify layout): shipping is the fee, taxes aren't", () => {
+    const b = parseBill("Order summary\nWool Runners\n$98.00\nSubtotal\n$368.00\nShipping\n$9.00\nEstimated taxes\n$32.20\nTotal\nUSD $409.20")!;
+    expect(b.fees).toEqual([{ label: "delivery fee", name: "shipping", amount: 9 }]);
+    expect(b.itemTotal).toBe(368);
+    expect(b.toPay).toBe(409.2);
+  });
+
+  it("counts a pre-ticked order protection add-on, and doesn't mistake a 3-pack for packing charges", () => {
+    const b = parseBill("Order summary\nTrail Runner Jacket × 1\n$148.00\nMerino Socks (3 pack) × 2\n$54.00\nSubtotal\n$202.00\nShipping\n$9.00\nOrder protection\n$2.98\nEstimated taxes\n$18.75\nTotal\nUSD $232.73")!;
+    expect(b.fees).toEqual([
+      { label: "delivery fee", name: "shipping", amount: 9 },
+      { label: "order protection", name: "order protection", amount: 2.98 },
+    ]);
+    expect(b.feeTotal).toBe(11.98);
+  });
+
+  it("finds a ticket site's fees", () => {
+    const b = parseBill("Tickets 2 x $89.00\n$178.00\nService Fee\n$38.10\nFacility Charge\n$9.00\nOrder Processing Fee\n$5.95\nTotal\n$231.05")!;
+    expect(b.fees.map((f) => [f.label, f.amount])).toEqual([
+      ["service fee", 38.1],
+      ["facility charge", 9],
+      ["processing fee", 5.95],
+    ]);
+  });
+
+  it("reads pounds and euros, including a decimal comma", () => {
+    expect(parseBill("Subtotal £18.50\nDelivery £2.99\nTotal £21.49")!.fees).toEqual([{ label: "delivery fee", name: "delivery", amount: 2.99 }]);
+    const eur = parseBill("Zwischensumme 24,50 €\nService fee 1,99 €\nTotal 26,49 €")!;
+    expect(eur.fees).toEqual([{ label: "service fee", name: "service fee", amount: 1.99 }]);
+    expect(eur.toPay).toBe(26.49);
+  });
+
+  it("doesn't read words as money", () => {
+    expect(parseBill("Offers 20% off\nOrders 2\nDelivery in 30 mins")).toBeNull();
+  });
+
   it("is not fooled by a page that isn't a bill", () => {
     expect(parseBill("Popular near you\nBiryani from ₹199\nDelivery in 30 mins")).toBeNull();
   });

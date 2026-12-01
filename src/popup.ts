@@ -4,7 +4,9 @@
 import { feeReport } from "./lib/fees";
 import { inCurrency, mainCurrency } from "./lib/money";
 import { MONTHS, periodOrders } from "./lib/period";
-import { loadYear } from "./lib/store";
+import { loadCheckoutSites, loadYear, saveCheckoutSites } from "./lib/store";
+import { AMAZON_SITES } from "./lib/stores/amazon";
+import { CATALOG } from "./lib/stores/catalog";
 import { captureTab } from "./lib/stores/pages";
 import { formatMoney, shopOf } from "./lib/summary";
 
@@ -90,5 +92,59 @@ async function offerAdd() {
   });
 }
 
+// On any page: show this order's fees now (clicking Receipts is the person's say-so for this one
+// page), or turn the slip on for this site from now on (Chrome asks them first).
+async function offerCheck() {
+  if (!IN_EXTENSION) return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined || !tab.url || !/^https:\/\//.test(tab.url)) return;
+  const tabId = tab.id;
+  const url = new URL(tab.url);
+  if (url.host === "mail.google.com") return;
+  const check = $<HTMLButtonElement>("pop-check");
+  check.hidden = false;
+  check.addEventListener("click", async () => {
+    check.disabled = true;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, func: () => void ((globalThis as { __receiptsAsked?: boolean }).__receiptsAsked = true) });
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["checkout.js"] });
+      window.close();
+    } catch {
+      check.textContent = "Chrome doesn't let extensions read this page";
+    }
+  });
+
+  const origin = `${url.origin}/*`;
+  const host = url.hostname.replace(/^www\./, "");
+  const sites = await loadCheckoutSites();
+  const on = sites.includes(origin) && (await chrome.permissions.contains({ origins: [origin] }));
+  const always = $<HTMLButtonElement>("pop-always");
+  always.hidden = false;
+  always.textContent = on ? `Stop checking fees on ${host}` : `Always check fees on ${host}`;
+  always.addEventListener("click", async () => {
+    always.disabled = true;
+    if (on) {
+      await saveCheckoutSites(sites.filter((s) => s !== origin));
+      // a site added only for the slip gives its access back; a shop Receipts reads keeps it
+      if (!READ_ORIGINS.has(origin)) await chrome.permissions.remove({ origins: [origin] }).catch(() => false);
+      always.textContent = `Stopped on ${host}`;
+      return;
+    }
+    // noted first: Chrome's question can close this popup before it answers
+    await saveCheckoutSites([...sites, origin]);
+    const ok = await chrome.permissions.request({ origins: [origin] });
+    always.textContent = ok ? `On: the slip shows at ${host}'s checkout` : `Not turned on`;
+  });
+}
+
+/** Sites Receipts reads orders from: their access stays when the slip is turned off there. */
+const READ_ORIGINS = new Set([
+  ...CATALOG.flatMap((c) => c.origins),
+  ...AMAZON_SITES.map((s) => `https://${s.host}/*`),
+  "https://www.swiggy.com/*",
+  "https://mail.google.com/*",
+]);
+
 void render();
+void offerCheck();
 void offerAdd();

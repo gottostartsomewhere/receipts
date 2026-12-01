@@ -87,7 +87,7 @@ export function levers(orders: Order[], money: (n: number) => string, memberAt: 
     const times = g.hits.length;
     const where = plural(times, `${g.shop} order`);
     // the app's own word for it ("small cart fee"), in the plural
-    const names = /s$/.test(g.label) ? g.label : `${g.label}s`;
+    const names = /s$|protection$|insurance$/.test(g.label) ? g.label : `${g.label}s`;
     let text: string;
     switch (g.kind) {
       case "platform fee":
@@ -162,6 +162,9 @@ export function levers(orders: Order[], money: (n: number) => string, memberAt: 
         break;
       case "long distance fee":
         text = ` in ${names} on ${where}, charged when the place is far from you. Somewhere closer skips it.`;
+        break;
+      case "order protection":
+        text = ` in ${names} on ${where}. It's an add-on that checkouts often tick for you, so unticking it before you pay skips it.`;
         break;
       case "priority delivery fee":
         text = ` in ${names} on ${where}, paid to get the order sooner. Standard delivery skips it.`;

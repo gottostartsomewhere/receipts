@@ -1,9 +1,10 @@
-// On a shop's checkout page: a small slip in the corner that says what this order adds in fees,
-// before it's paid. It reads the page's own bill, changes when the cart does, and can be closed.
-// Runs only on shops the person has let Receipts open (see background.ts). Sends nothing.
+// On a checkout page: a small slip in the corner that says what this order adds in fees, before
+// it's paid. It reads the page's own bill, changes when the cart does, and can be closed. It runs
+// on any page when the person clicks Receipts there, and on its own only on sites they chose
+// (see background.ts). Sends nothing.
 
 import { parseBill, type Bill } from "./lib/checkout";
-import { detectCurrency, exactMoney, formatMoney } from "./lib/money";
+import { currencyForLocale, detectCurrency, exactMoney, formatMoney } from "./lib/money";
 import { shopOf } from "./lib/summary";
 import type { Currency, Order } from "./lib/types";
 
@@ -15,9 +16,21 @@ const SHOP_BY_HOST: [RegExp, string][] = [
   [/ubereats\.com$/, "Uber Eats"],
   [/instacart\.com$/, "Instacart"],
 ];
-const SHOP = document.documentElement.dataset.receiptsShop ?? SHOP_BY_HOST.find(([re]) => re.test(location.hostname))?.[1] ?? location.hostname;
+/** "www.allbirds.com" -> "Allbirds"; "shop.example.co.uk" -> "Example". */
+function siteName(host: string): string {
+  const parts = host.replace(/^www\./, "").split(".");
+  const base = (parts.length > 2 && /^(shop|store|checkout|secure|pay|m)$/.test(parts[0]) ? parts[1] : parts[0]) ?? host;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+const SHOP = document.documentElement.dataset.receiptsShop ?? SHOP_BY_HOST.find(([re]) => re.test(location.hostname))?.[1] ?? siteName(location.hostname);
+/** Shop names compare without case, dots or a country ending: "Amazon.in" and "Amazon" match. */
+const sameShop = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/\.(com|in|co\.uk|ca|com\.au)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
 
-const BILL_WORDS = /to pay|grand total|bill (details|summary)|order total|amount payable/i;
+const BILL_WORDS = /to pay|grand total|bill (details|summary)|order (total|summary)|amount payable|subtotal|estimated total|total due|due today/i;
 
 /** The bill's text: the smallest block around a "to pay" line that also holds the fee lines. */
 function billText(): string | null {
@@ -29,8 +42,8 @@ function billText(): string | null {
     while (el && el !== document.body) {
       const t = el.innerText ?? "";
       if (t.length > 4000) break;
-      const money = (t.match(/₹|\$|rs\.?\s?\d/gi) ?? []).length;
-      if (money >= 3 && /fee|charge/i.test(t)) return t;
+      const money = (t.match(/₹|\$|£|€|\brs\.?\s?\d/gi) ?? []).length;
+      if (money >= 3 && /fee|charge|shipping|delivery|postage|service/i.test(t)) return t;
       el = el.parentElement;
     }
   }
@@ -69,6 +82,8 @@ root.innerHTML = `<style>
 const slip = root.querySelector<HTMLElement>(".slip")!;
 let closed = false;
 let shown = "";
+/** The "no bill on this page" note is up; it stays until a bill appears or it's closed. */
+let showingNone = false;
 
 function row(label: string, value: string, cls = "") {
   const r = document.createElement("div");
@@ -95,14 +110,13 @@ async function yearFees(currency: Currency): Promise<number | undefined> {
     return undefined;
   }
   if (!saved?.orders?.length || saved.year !== new Date().getFullYear()) return undefined;
-  const mine = saved.orders.filter((o) => o.status === "delivered" && o.currency === currency && shopOf(o.merchant) === SHOP);
+  const mine = saved.orders.filter((o) => o.status === "delivered" && o.currency === currency && sameShop(shopOf(o.merchant)) === sameShop(SHOP));
   if (!mine.length) return undefined;
   return mine.reduce((n, o) => n + (o.fees ?? []).reduce((m, f) => m + Math.max(0, f.amount), 0), 0);
 }
 
-async function render(bill: Bill, currency: Currency) {
-  // a bill is exact, so paise and cents are shown as printed (₹17.58, not ₹18)
-  const m = (n: number) => exactMoney(n, currency);
+/** The slip's top line: the name, and a close button that hides it for this page. */
+function headRow(): HTMLElement {
   const head = document.createElement("div");
   head.className = "head";
   const brand = document.createElement("b");
@@ -116,7 +130,24 @@ async function render(bill: Bill, currency: Currency) {
     slip.hidden = true;
   });
   head.append(brand, x);
-  const parts: HTMLElement[] = [head, row("Fees on this order", bill.feeTotal > 0 ? m(bill.feeTotal) : "none", "big")];
+  return head;
+}
+
+/** Clicked on a page with no bill on it (yet): say so, plainly, instead of showing nothing. */
+function renderNone() {
+  const msg = document.createElement("div");
+  msg.className = "tip";
+  msg.textContent = "No bill on this page yet. Open the checkout or the order summary, then click Receipts again.";
+  slip.replaceChildren(headRow(), msg);
+  if (!host.isConnected) document.documentElement.append(host);
+  slip.hidden = false;
+  showingNone = true;
+}
+
+async function render(bill: Bill, currency: Currency) {
+  // a bill is exact, so paise and cents are shown as printed (₹17.58, not ₹18)
+  const m = (n: number) => exactMoney(n, currency);
+  const parts: HTMLElement[] = [headRow(), row("Fees on this order", bill.feeTotal > 0 ? m(bill.feeTotal) : "none", "big")];
   if (bill.toPay && bill.feeTotal > 0) {
     const sub = document.createElement("div");
     sub.className = "sub";
@@ -124,10 +155,13 @@ async function render(bill: Bill, currency: Currency) {
     parts.push(sub);
   }
   for (const f of bill.fees) parts.push(row(f.name, m(f.amount)));
-  if (bill.hint) {
+  const protection = bill.fees.find((f) => f.label === "order protection");
+  if (bill.hint || protection) {
     const tip = document.createElement("div");
     tip.className = "tip";
-    tip.textContent = `Add ${m(bill.hint.amount)} more and the ${bill.hint.name} goes away.`;
+    tip.textContent = bill.hint
+      ? `Add ${m(bill.hint.amount)} more and the ${bill.hint.name} goes away.`
+      : `${protection!.name.charAt(0).toUpperCase()}${protection!.name.slice(1)} is usually an add-on you can untick before you pay. That takes ${m(protection!.amount)} off.`;
     parts.push(tip);
   }
   const year = await yearFees(currency);
@@ -138,28 +172,45 @@ async function render(bill: Bill, currency: Currency) {
   }
   slip.replaceChildren(...parts);
   slip.hidden = false;
+  showingNone = false;
 }
 
-function check() {
+/** `asked`: the person just clicked Receipts here, so a page with no bill says so. */
+function check(asked = false) {
   if (closed) return;
   const text = billText();
   const bill = text ? parseBill(text) : null;
   if (!bill || (!bill.fees.length && bill.toPay === undefined)) {
-    slip.hidden = true;
     shown = "";
+    if (asked) renderNone();
+    else if (!showingNone) slip.hidden = true;
     return;
   }
   const key = JSON.stringify(bill);
   if (key === shown) return;
   shown = key;
   if (!host.isConnected) document.documentElement.append(host);
-  void render(bill, detectCurrency(text ?? "", location.hostname, /\.in$/.test(location.hostname) || SHOP === "Swiggy" || SHOP === "Blinkit" ? "INR" : "USD"));
+  const fallback: Currency = /\.in$/.test(location.hostname) || SHOP === "Swiggy" || SHOP === "Blinkit" ? "INR" : (currencyForLocale(navigator.language) ?? "USD");
+  void render(bill, detectCurrency(text ?? "", location.hostname, fallback));
 }
 
-// Shops are single-page apps: watch for the cart changing, at most every half second.
-let timer: ReturnType<typeof setTimeout> | undefined;
-new MutationObserver(() => {
-  clearTimeout(timer);
-  timer = setTimeout(check, 500);
-}).observe(document.body, { childList: true, subtree: true, characterData: true });
-check();
+// Clicking Receipts on a page where the slip already runs just checks again; it doesn't add a
+// second slip. The click sets __receiptsAsked just before this file runs.
+const g = globalThis as unknown as { __receiptsCheckout?: (asked: boolean) => void; __receiptsAsked?: boolean };
+const asked = Boolean(g.__receiptsAsked);
+g.__receiptsAsked = false;
+if (g.__receiptsCheckout) g.__receiptsCheckout(asked);
+else {
+  g.__receiptsCheckout = (again: boolean) => {
+    closed = false;
+    shown = "";
+    check(again);
+  };
+  // Shops are single-page apps: watch for the cart changing, at most every half second.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  new MutationObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => check(), 500);
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  check(asked);
+}

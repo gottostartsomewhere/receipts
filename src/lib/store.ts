@@ -74,6 +74,12 @@ export const forgetYear = async () => {
   await remove(MEMBERS_KEY);
 };
 
+// ---------- sites where the checkout slip runs on its own (the person chose each one) ----------
+
+export const CHECKOUT_SITES_KEY = "checkoutSites:v1";
+export const loadCheckoutSites = async () => (await get<string[]>(CHECKOUT_SITES_KEY)) ?? [];
+export const saveCheckoutSites = (origins: string[]) => set(CHECKOUT_SITES_KEY, [...new Set(origins)]);
+
 // ---------- memberships: what the person said, or what the shop's own page said ----------
 
 const MEMBERS_KEY = "memberships:v1";

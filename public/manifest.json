@@ -35,6 +35,7 @@
     "https://www.ubereats.com/*",
     "https://www.instacart.com/*",
     "https://www.ebay.com/*",
-    "https://www.etsy.com/*"
+    "https://www.etsy.com/*",
+    "https://*/*"
   ]
 }
