@@ -1,6 +1,6 @@
 import { answerQuery, groundQuery, parseQueryLine, ruleQuery, type Query } from "./lib/ask";
 import { downloadCanvas, drawCard, type CardSpec } from "./lib/cards";
-import { feeReport } from "./lib/fees";
+import { feeReport, waivedReport } from "./lib/fees";
 import { breakEvens, MEMBERSHIPS, membershipKey, memberVerdict, type MembershipChoice, type MembershipOffer, type MemberVerdict } from "./lib/memberships";
 import { askModel, cloudDirect, firebaseConfigured, labelModel, nanoState, warmNano, type NanoState } from "./lib/firebase";
 import { privateCards, privateInsights } from "./lib/insights";
@@ -1062,6 +1062,35 @@ function memberSentences(box: HTMLElement, plan: MembershipOffer, v: MemberVerdi
   box.append(p);
 }
 
+/** Shops (lower case) whose membership the person has, in this currency. */
+function memberShops(currency: Currency): Set<string> {
+  const c = memberChoices();
+  return new Set(MEMBERSHIPS.filter((plan) => c[membershipKey(plan, currency)]?.has === true).map((plan) => plan.shop.toLowerCase()));
+}
+
+/** In a month: one line per membership the person has, saying what it took off that month. */
+function monthMemberLines(orders: Order[], currency: Currency, month: string): HTMLElement[] {
+  const m = (n: number) => formatMoney(n, currency);
+  const have = memberShops(currency);
+  const out: HTMLElement[] = [];
+  for (const plan of MEMBERSHIPS) {
+    if (!have.has(plan.shop.toLowerCase())) continue;
+    const v = memberVerdict(orders, plan, {}, 12);
+    if (!v.freeOrders) continue;
+    const box = h("div", "member");
+    const where = plural(v.freeOrders, `${plan.shop} order`);
+    sentence(
+      box,
+      v.waived > 0
+        ? ["With ", { text: plan.name, shop: plan.shop }, `, your ${plan.shop} bills had `, { text: m(Math.round(v.waived)), slip: () => waivedSlip(orders, plan, v, (n) => exactMoney(n, currency)) }, ` of delivery taken off in ${month}, on ${where}.`]
+        : ["With ", { text: plan.name, shop: plan.shop }, `, delivery was free on ${where} in ${month}.`],
+      "st sm",
+    );
+    out.push(box);
+  }
+  return out;
+}
+
 /** Memberships at the shops in these orders: the verdict for ones you have, the break-even for ones you don't. */
 function membershipBlocks(orders: Order[], fees: ReturnType<typeof feeReport>, monthsSoFar: number, currency: Currency): HTMLElement[] {
   const m = (n: number) => formatMoney(n, currency);
@@ -1125,10 +1154,10 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
   const box = $("ways");
   box.replaceChildren();
   const m = (n: number) => formatMoney(n, currency);
-  const all = levers(orders, m);
+  const all = levers(orders, m, memberShops(currency));
   const now = new Date();
   const monthsSoFar = period.year === now.getFullYear() ? now.getMonth() + 1 : 12;
-  const members = period.month === undefined ? membershipBlocks(orders, fees, monthsSoFar, currency) : [];
+  const members = period.month === undefined ? membershipBlocks(orders, fees, monthsSoFar, currency) : monthMemberLines(orders, currency, MONTHS[period.month]);
   box.hidden = !all.length && !members.length;
   if (box.hidden) return;
   if (all.length) box.append(h("p", "ways-head", "Ways to pay less"));
@@ -1460,11 +1489,35 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency, pe
     el.textContent = text;
     box.append(el);
   };
+  // What the bills printed and then took off: free delivery from a membership or a big enough
+  // basket. Shown beside the fees, never added to them.
+  const takenOff = () => {
+    const off = waivedReport(periodOrders(shown(), period));
+    if (!off.lines.length) return;
+    p("TAKEN OFF YOUR BILLS", "fees-head");
+    const dl = document.createElement("dl");
+    dl.className = "payload";
+    for (const l of off.lines) {
+      const icon = Boolean(iconForShop(l.shop));
+      const value = l.amount > 0 ? m(l.amount) : "free";
+      line(dl, icon ? `${l.label} ×${l.times}` : `${l.shop} ${l.label} ×${l.times}`, value);
+      if (icon) withShopIcon(dl, l.shop, true);
+    }
+    if (off.total > 0) line(dl, "Total taken off", m(off.total), true);
+    box.append(dl);
+    const have = MEMBERSHIPS.filter((plan) => off.lines.some((l) => l.shop.toLowerCase() === plan.shop.toLowerCase()) && memberChoices()[membershipKey(plan, currency)]?.has);
+    p(
+      `Printed on the bill and then taken off, so not counted in your fees.${have.length ? ` With ${have.map((h) => h.name).join(" and ")}, some or all of this is the membership's doing; the year's statement works out how much.` : " A membership or a big enough basket does this."}`,
+      "small-note",
+    );
+  };
+
   const lead = $("fees-lead");
   lead.replaceChildren();
   if (report.total <= 0) {
     sentence(lead, [`No fees on top were printed on your ${period.month === undefined ? "" : `${MONTHS[period.month]} `}orders.`]);
     p("Orders with free delivery often have none. Flipkart's order list doesn't show fees at all. Amazon, Swiggy, BookMyShow and food or grocery apps do.", "note");
+    takenOff();
     return;
   }
   const n = report.ordersWithFees;
@@ -1499,6 +1552,7 @@ function renderFees(report: ReturnType<typeof feeReport>, currency: Currency, pe
     const d = new Date(`${report.largest.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     p(`Largest single fee: ${report.largest.shop} ${report.largest.label}, ${m(report.largest.amount)} on ${d}.`, "small-note");
   }
+  takenOff();
 
   // The year view adds fees by month and the membership break-even; a month needs neither.
   if (period.month !== undefined) {

@@ -57,11 +57,17 @@ function sizeCutoff(g: { shop: string; label: string; hits: { order: Order }[] }
   return biggerWithout && mostPaid ? Math.ceil(biggestWithFee) : undefined;
 }
 
+/** What a member can do about a delivery fee their membership didn't cover. */
+const COVER_NOTE: Record<string, string> = {
+  amazon: " Prime only covers items with the Prime badge, so it's worth looking for it before you buy.",
+};
+
 /**
  * `orders` should already be the period being shown (a month or the year). `money` formats an
- * amount in the person's currency. Biggest saving first.
+ * amount in the person's currency. `memberAt` holds the shops (lower case) whose membership the
+ * person has, so a member isn't told to join. Biggest saving first.
  */
-export function levers(orders: Order[], money: (n: number) => string): Lever[] {
+export function levers(orders: Order[], money: (n: number) => string, memberAt: Set<string> = new Set()): Lever[] {
   const delivered = orders.filter((o) => o.status === "delivered");
   const groups = new Map<string, { kind: string; label: string; shop: string; amount: number; hits: { order: Order; amount: number }[] }>();
   for (const o of delivered) {
@@ -92,12 +98,15 @@ export function levers(orders: Order[], money: (n: number) => string): Lever[] {
         break;
       case "delivery fee": {
         const cutoff = sizeCutoff(g, delivered);
-        const plan = MEMBERSHIP_OF[g.shop.toLowerCase()];
+        const shopKey = g.shop.toLowerCase();
+        const plan = MEMBERSHIP_OF[shopKey];
         text = cutoff
           ? ` in ${names} on ${where}. None of your ${g.shop} orders over ${money(cutoff)} had one, so a slightly bigger basket would have skipped it.`
-          : plan
-            ? ` in ${names} on ${where}. ${plan} waives most of these.`
-            : ` in ${names} on ${where}.`;
+          : plan && memberAt.has(shopKey)
+            ? ` in ${names} on ${where} that ${plan} didn't cover.${COVER_NOTE[shopKey] ?? ""}`
+            : plan
+              ? ` in ${names} on ${where}. ${plan} waives most of these.`
+              : ` in ${names} on ${where}.`;
         break;
       }
       case "small order fee": {

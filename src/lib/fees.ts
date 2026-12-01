@@ -25,6 +25,35 @@ export interface FeeReport {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+export interface WaivedLine {
+  shop: string;
+  label: string;
+  times: number;
+  /** What the bills printed and took off. */
+  amount: number;
+  /** Of `times`, how many bills only said "free" without the amount. */
+  unpriced: number;
+}
+
+/** What bills printed and then took off (free delivery and the like), by app and kind. */
+export function waivedReport(orders: Order[]): { total: number; lines: WaivedLine[] } {
+  const lines = new Map<string, WaivedLine>();
+  for (const o of orders) {
+    if (o.status !== "delivered") continue;
+    const shop = shopOf(o.merchant);
+    for (const w of o.waived ?? []) {
+      const key = `${shop}|${w.label}`;
+      const l = lines.get(key) ?? { shop, label: w.label, times: 0, amount: 0, unpriced: 0 };
+      l.times += 1;
+      if (w.amount > 0) l.amount += w.amount;
+      else l.unpriced += 1;
+      lines.set(key, l);
+    }
+  }
+  const out = [...lines.values()].map((l) => ({ ...l, amount: round2(l.amount) })).sort((a, b) => b.amount - a.amount || b.times - a.times);
+  return { total: round2(out.reduce((n, l) => n + l.amount, 0)), lines: out };
+}
+
 export function feeReport(orders: Order[], year: number): FeeReport {
   const delivered = orders.filter((o) => o.status === "delivered" && o.date.startsWith(String(year)));
   const lines = new Map<string, FeeLine>();

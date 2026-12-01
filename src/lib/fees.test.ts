@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feeReport } from "./fees";
+import { feeReport, waivedReport } from "./fees";
 import type { Order } from "./types";
 
 const order = (o: Partial<Order>): Order => ({
@@ -12,6 +12,19 @@ const order = (o: Partial<Order>): Order => ({
   status: "delivered",
   items: [{ name: "Thing", qty: 1 }],
   ...o,
+});
+
+describe("taken off the bills", () => {
+  it("adds up what bills took off by app and kind, counts bills that only said free, and skips cancelled orders", () => {
+    const r = waivedReport([
+      order({ merchant: "Amazon", waived: [{ label: "delivery fee", amount: 40 }] }),
+      order({ merchant: "Amazon", waived: [{ label: "delivery fee", amount: 40 }] }),
+      order({ merchant: "Amazon", waived: [{ label: "delivery fee", amount: 0 }] }),
+      order({ merchant: "Amazon", status: "cancelled", waived: [{ label: "delivery fee", amount: 40 }] }),
+      order({ merchant: "Thalappakatti (Swiggy)" }),
+    ]);
+    expect(r).toEqual({ total: 80, lines: [{ shop: "Amazon", label: "delivery fee", times: 3, amount: 80, unpriced: 1 }] });
+  });
 });
 
 describe("fees receipt", () => {

@@ -84,6 +84,12 @@ describe("levers", () => {
     expect(market.text).toBe(" in marketplace fees on 2 Amazon orders. Amazon charges it on every order, even with Prime, so fewer, bigger orders is the only way to pay less.");
   });
 
+  it("doesn't tell a member to join, and says what their membership didn't cover", () => {
+    const orders = [order({ merchant: "Amazon", total: 165, fees: [{ label: "delivery fee", amount: 40 }] })];
+    const [l] = levers(orders, money, new Set(["amazon"]));
+    expect(l.text).toBe(" in delivery fees on 1 Amazon order that Prime didn't cover. Prime only covers items with the Prime badge, so it's worth looking for it before you buy.");
+  });
+
   it("puts the biggest saving first", () => {
     const orders = [order({ fees: [{ label: "platform fee", amount: 14.99 }, { label: "packing charges", amount: 40 }] })];
     expect(levers(orders, money).map((l) => l.kind)).toEqual(["packing charges", "platform fee"]);
