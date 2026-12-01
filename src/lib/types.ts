@@ -30,7 +30,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   other: "Other",
 };
 
-export type StoreId = "amazon_in" | "amazon_com" | "amazon_uk" | "amazon_ca" | "amazon_au" | "swiggy" | "zomato" | "web" | "sample";
+export type StoreId = "amazon_in" | "amazon_com" | "amazon_uk" | "amazon_ca" | "amazon_au" | "swiggy" | "zomato" | "gmail" | "web" | "sample";
 
 export type Currency = "INR" | "USD" | "GBP" | "EUR" | "CAD" | "AUD";
 

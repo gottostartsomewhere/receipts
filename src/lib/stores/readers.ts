@@ -2,6 +2,7 @@ import type { Order, Region, StoreId } from "../types";
 import { MEMBERSHIPS, membershipKey } from "../memberships";
 import { saveMembership } from "../store";
 import { AMAZON_SITES, amazonFees, amazonOrderSummary, amazonSite, primePageLines, readPrimePage } from "./amazon";
+import { readGmail } from "./gmail";
 import { parseDishString, parseLooseDate, parseMoney, parseSqlTime, parseZomatoTime, statusFrom } from "./parse";
 import { readPage } from "./anypage";
 import { loadOrdersPage, type CatalogShop } from "./catalog";
@@ -12,10 +13,13 @@ export interface StoreInfo {
   id: Exclude<StoreId, "sample" | "web">;
   label: string;
   origins: string[];
-  region: Region;
+  /** "ANY" for a source that works in every country (receipt emails). */
+  region: Region | "ANY";
 }
 
 export const STORES: StoreInfo[] = [
+  // every shop emails a receipt, in every country
+  { id: "gmail", label: "Gmail receipts", origins: ["https://mail.google.com/*"], region: "ANY" },
   ...AMAZON_SITES.map((s) => ({ id: s.id, label: s.label, origins: [`https://${s.host}/*`], region: s.region })),
   { id: "swiggy", label: "Swiggy", origins: ["https://www.swiggy.com/*"], region: "IN" },
   // Zomato's website became app-only in 2026 (no sign-in, no order history), so it is not
@@ -391,6 +395,7 @@ export async function readCatalogShop(
 }
 
 export function readStore(store: StoreInfo, year: number, onProgress: ReadProgress, signal?: AbortSignal): Promise<Order[]> {
+  if (store.id === "gmail") return readGmail(store.label, year, onProgress, signal);
   if (store.id === "swiggy") return readSwiggy(store, year, onProgress);
   if (store.id === "zomato") return readZomato(store, year, onProgress);
   return readAmazon(store, year, onProgress, signal);

@@ -49,9 +49,12 @@ function waitForLoad(tabId: number, timeoutMs = 30_000): Promise<void> {
   });
 }
 
-/** Runs a self-contained function inside the store page and returns its result. */
-export async function runInTab<A extends unknown[], R>(tabId: number, func: (...args: A) => R | Promise<R>, args: A): Promise<R> {
-  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
+/**
+ * Runs a self-contained function inside the store page and returns its result. "MAIN" runs it
+ * beside the page's own scripts, for the rare value only the page itself holds.
+ */
+export async function runInTab<A extends unknown[], R>(tabId: number, func: (...args: A) => R | Promise<R>, args: A, world: "ISOLATED" | "MAIN" = "ISOLATED"): Promise<R> {
+  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func, args, world });
   return res?.result as R;
 }
 

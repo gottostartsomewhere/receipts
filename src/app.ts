@@ -10,6 +10,8 @@ import { sampleOrders, type PersonaId } from "./lib/sample";
 import { forgetYear, loadMemberships, loadTickedShops, loadYear, saveMembership, saveTickedShops, saveYear, type RunSource } from "./lib/store";
 import { readPage } from "./lib/stores/anypage";
 import { amazonFees, amazonOrderSummary } from "./lib/stores/amazon";
+import { dropEmailDuplicates, parseReceipt } from "./lib/stores/email";
+import { gmailThreadTexts } from "./lib/stores/gmail";
 import { CATALOG, type CatalogShop } from "./lib/stores/catalog";
 import { getPages, onPagesChange, removePage, type PageGrab } from "./lib/stores/pages";
 import { readCatalogShop, readStore, STORES, type StoreInfo } from "./lib/stores/readers";
@@ -100,7 +102,7 @@ document.querySelectorAll<HTMLInputElement>('input[name="sample"]').forEach((el)
 interface ShopOption {
   id: string;
   label: string;
-  region: Region;
+  region: Region | "ANY";
   beta: boolean;
   origins: string[];
 }
@@ -160,15 +162,24 @@ function shopTile(shop: ShopOption, ticked: Set<string>): HTMLElement {
   input.value = shop.id;
   input.checked = ticked.has(shop.id);
   input.addEventListener("change", refreshStartLabel);
-  const icon = document.createElement("img");
-  icon.alt = "";
   const src = SHOP_ICONS[`./shops/${shop.id}.png`];
-  if (src) icon.src = src;
-  else icon.className = "blank";
+  let glyph: Element;
+  if (src) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = src;
+    glyph = img;
+  } else if (shop.region === "ANY") glyph = icon("mail", 22);
+  else {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.className = "blank";
+    glyph = img;
+  }
   const name = document.createElement("span");
   name.className = "tile-name";
   name.textContent = shop.label;
-  tile.append(input, icon, name);
+  tile.append(input, glyph, name);
   if (shop.beta) {
     const beta = document.createElement("span");
     beta.className = "tile-beta";
@@ -182,8 +193,10 @@ async function renderShops() {
   const ticked = new Set(await loadTickedShops());
   // Up front: your own region's shops, checked ones first. A US visitor has no checked shops yet,
   // so they get the US shops (marked beta) rather than a row of Indian ones. The rest sit behind "More shops".
+  // Receipt emails work in every country, so they lead the row.
+  const everywhere = SHOPS.filter((s) => s.region === "ANY");
   const checked = SHOPS.filter((s) => !s.beta && s.region === HOME_REGION);
-  const main = checked.length ? checked : SHOPS.filter((s) => s.region === HOME_REGION).slice(0, 5);
+  const main = [...everywhere, ...(checked.length ? checked : SHOPS.filter((s) => s.region === HOME_REGION).slice(0, 5))];
   const rest = SHOPS.filter((s) => !main.includes(s));
   const box = $("shops");
   box.replaceChildren(...main.map((s) => shopTile(s, ticked)));
@@ -327,7 +340,11 @@ async function begin(source: RunSource, stores: StoreInfo[], shops: CatalogShop[
   const allowCloud = $<HTMLInputElement>("allow-cloud").checked;
   const load =
     source.kind === "shops"
-      ? async () => [...(await loadStores(stores)), ...(await loadCatalog(shops)), ...(await loadPages(chosenPages))]
+      ? async () =>
+          dropEmailDuplicates(
+            [...(await loadStores(stores)), ...(await loadCatalog(shops)), ...(await loadPages(chosenPages))],
+            [...stores.filter((s) => s.id !== "gmail").map((s) => s.label), ...shops.map((s) => s.label)],
+          )
       : source.kind === "demo"
         ? () => loadDemo()
         : () => loadSample((source.persona ?? "chennai") as PersonaId);
@@ -1869,6 +1886,9 @@ Object.assign(globalThis, {
     // the Amazon order-summary reader, run on any page (pass a URL to read that page instead)
     amazonOrderSummary,
     amazonFees,
+    // a receipt email's text, as the Gmail reader would turn it into an order
+    parseReceipt,
+    gmailThreadTexts,
     readPageText: (text: string, host = "example.com") =>
       readPage({ url: `https://${host}/orders`, host, title: host, text, at: Date.now() }, YEAR, (o) => console.log("Receipts debug order", o)),
   },

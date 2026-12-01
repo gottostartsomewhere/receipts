@@ -195,13 +195,18 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * `found` is false when the lines aren't an order summary at all.
  */
 export function amazonFees(lines: string[]): { found: boolean; fees: Fee[]; waived: Fee[] } {
+  return feesFromSummary(summaryLines(lines));
+}
+
+/** The same rules on lines already paired up: used for receipt emails from any shop too. */
+export function feesFromSummary(summary: SummaryLine[]): { found: boolean; fees: Fee[]; waived: Fee[] } {
   let found = false;
   let shipping = 0;
   let shipCredit = 0;
   let shippingLine = false;
   const promos: number[] = [];
   const fees: Fee[] = [];
-  for (const l of summaryLines(lines)) {
+  for (const l of summary) {
     if (SUBTOTAL.test(l.label) || GRAND.test(l.label)) {
       found = true;
       continue;
