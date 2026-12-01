@@ -1031,7 +1031,7 @@ function memberSentences(box: HTMLElement, plan: MembershipOffer, v: MemberVerdi
   if (v.freeOrders === 0) sentence(box, [`None of your ${plan.shop} bills this year printed a free delivery, so there's nothing to set against it yet.`], "st sm");
   else if (v.waived === 0) sentence(box, [`Your bills show free delivery on ${where}, but don't print what it would have cost, so Receipts can't say yet whether it pays for itself.`], "st sm");
   else {
-    sentence(box, ["Your bills show ", { text: m(Math.round(v.waived)), slip: () => waivedSlip(orders, plan, v, m) }, ` of delivery taken off, on ${where}.`], "st sm");
+    sentence(box, ["Your bills show ", { text: m(Math.round(v.waived)), slip: () => waivedSlip(orders, plan, v, (n) => exactMoney(n, currency)) }, ` of delivery taken off, on ${where}.`], "st sm");
     const under = plan.freeWithoutOver?.[currency];
     const pace: Token = { text: m(v.perYear), accent: v.verdict !== "doesnt" };
     if (under !== undefined && v.credited === 0) {
@@ -1133,7 +1133,9 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
   if (box.hidden) return;
   if (all.length) box.append(h("p", "ways-head", "Ways to pay less"));
   // the four biggest; the smaller ones one tap away
-  const add = (l: Lever) => sentence(box, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, m) }, l.text], "st sm");
+  // the sentence rounds; the slip shows each order to the paisa or cent, as its bill did
+  const x = (n: number) => exactMoney(n, currency);
+  const add = (l: Lever) => sentence(box, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, x) }, l.text], "st sm");
   all.slice(0, 4).forEach(add);
   const rest = all.slice(4);
   if (rest.length) {
@@ -1143,7 +1145,7 @@ function renderWays(orders: Order[], fees: ReturnType<typeof feeReport>, period:
       const at = more.nextSibling;
       more.remove();
       const tmp = h("div", "");
-      rest.forEach((l) => sentence(tmp, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, m) }, l.text], "st sm"));
+      rest.forEach((l) => sentence(tmp, [{ text: m(Math.round(l.amount)), slip: () => leverSlip(l, x) }, l.text], "st sm"));
       box.insertBefore(tmp, at);
       tmp.replaceWith(...tmp.childNodes);
     });
@@ -1210,6 +1212,7 @@ function readSlip(r: ShopRead): HTMLElement {
   return s;
 }
 
+/** Every order behind a fee. `m` should be exact (₹2.50, not ₹3): this is the bill, not a summary. */
 function leverSlip(l: Lever, m: (n: number) => string): HTMLElement {
   const shown = l.orders.slice(0, 10);
   const s = slipLines(
