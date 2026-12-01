@@ -32,11 +32,14 @@ function hourName(h: number): string {
   return x === 0 ? "midnight" : x === 12 ? "noon" : x < 12 ? `${x} am` : `${x - 12} pm`;
 }
 
-/** Shops whose own memberships still charge the platform fee. */
-const PLATFORM_FEE_EVEN_WITH_MEMBERSHIP = new Set(["swiggy", "zomato"]);
+/**
+ * Shops whose own memberships still charge the platform fee. Amazon India's ₹5 marketplace fee
+ * (from June 2025) applies to Prime members too, Amazon says.
+ */
+const PLATFORM_FEE_EVEN_WITH_MEMBERSHIP = new Set(["swiggy", "zomato", "amazon"]);
 
 /** Memberships that waive delivery fees, by shop. */
-const MEMBERSHIP_OF: Record<string, string> = { swiggy: "Swiggy One", zomato: "Zomato Gold", doordash: "DashPass", "uber eats": "Uber One", instacart: "Instacart+" };
+const MEMBERSHIP_OF: Record<string, string> = { swiggy: "Swiggy One", zomato: "Zomato Gold", doordash: "DashPass", "uber eats": "Uber One", instacart: "Instacart+", amazon: "Prime" };
 
 /**
  * When a fee only lands on small baskets: the biggest basket that still paid it, if the person
@@ -82,8 +85,9 @@ export function levers(orders: Order[], money: (n: number) => string): Lever[] {
     let text: string;
     switch (g.kind) {
       case "platform fee":
+      case "marketplace fee":
         text = PLATFORM_FEE_EVEN_WITH_MEMBERSHIP.has(g.shop.toLowerCase())
-          ? ` in ${names} on ${where}. ${g.shop} charges it on every order, even with a membership, so fewer, bigger orders is the only way to pay less.`
+          ? ` in ${names} on ${where}. ${g.shop} charges it on every order, even with ${MEMBERSHIP_OF[g.shop.toLowerCase()] ?? "a membership"}, so fewer, bigger orders is the only way to pay less.`
           : ` in ${names} on ${where}. It's charged on every order, so fewer, bigger orders is the only way to pay less.`;
         break;
       case "delivery fee": {

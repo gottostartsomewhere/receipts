@@ -71,7 +71,17 @@ describe("levers", () => {
     ];
     const [l] = levers(orders, money);
     expect(l.times).toBe(1);
-    expect(l.text).toContain("even with a membership, so fewer, bigger orders is the only way to pay less.");
+    expect(l.text).toContain("even with Swiggy One, so fewer, bigger orders is the only way to pay less.");
+  });
+
+  it("knows Amazon's marketplace fee has no way around it, and that Prime waives delivery", () => {
+    const orders = [
+      order({ merchant: "Amazon", total: 439, fees: [{ label: "delivery fee", amount: 60 }, { label: "marketplace fee", amount: 5 }] }),
+      order({ merchant: "Amazon", total: 165, fees: [{ label: "delivery fee", amount: 40 }, { label: "marketplace fee", amount: 5 }] }),
+    ];
+    const [delivery, market] = levers(orders, money);
+    expect(delivery.text).toBe(" in delivery fees on 2 Amazon orders. Prime waives most of these.");
+    expect(market.text).toBe(" in marketplace fees on 2 Amazon orders. Amazon charges it on every order, even with Prime, so fewer, bigger orders is the only way to pay less.");
   });
 
   it("puts the biggest saving first", () => {

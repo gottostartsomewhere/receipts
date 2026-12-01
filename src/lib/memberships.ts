@@ -18,6 +18,8 @@ export const MEMBERSHIPS: MembershipOffer[] = [
   { shop: "Uber Eats", name: "Uber One", covers: ["delivery fee"] },
   { shop: "Instacart", name: "Instacart+", covers: ["delivery fee"] },
   { shop: "Blinkit", name: "Blinkit membership", covers: ["delivery fee", "small order fee"] },
+  // On delivery alone: Prime has other parts, so this is the least it's worth to this person.
+  { shop: "Amazon", name: "Prime", covers: ["delivery fee"] },
 ];
 
 export interface BreakEven {
